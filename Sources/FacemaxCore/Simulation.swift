@@ -31,7 +31,7 @@ public enum Simulation {
         for i in 0..<days {
             let date = calendar.date(byAdding: .day, value: i, to: start) ?? start
             let day = DayKey.string(for: date, calendar: calendar)
-            var m = Measurement(quality: 0.7 + 0.1 * rng.next(), brightness: 0.5 + 0.1 * rng.next(),
+            var m = FaceReading(quality: 0.7 + 0.1 * rng.next(), brightness: 0.5 + 0.1 * rng.next(),
                                 leftEye: Point2(x: 0.45, y: 0.4), rightEye: Point2(x: 0.55, y: 0.4))
             for metric in Metric.allCases {
                 guard let t = typical[metric] else { continue }

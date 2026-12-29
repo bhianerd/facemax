@@ -11,7 +11,7 @@ public enum Scorer {
     ///   - day: today's day key, used to vary tip wording.
     ///   - today: today's measurement.
     ///   - previous: earlier records, oldest first, not including today.
-    public static func report(day: String, today: Measurement, previous: [DayRecord]) -> DailyReport {
+    public static func report(day: String, today: FaceReading, previous: [DayRecord]) -> DailyReport {
         let history = previous.map(\.measurement)
         var baseline = Baseline(history: history)
         let usedDays = baseline.count

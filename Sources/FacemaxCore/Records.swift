@@ -55,11 +55,11 @@ public struct DayRecord: Codable, Equatable, Identifiable, Sendable {
     public var capturedAt: Date
     /// File name inside the photos folder.
     public var photoFile: String
-    public var measurement: Measurement
+    public var measurement: FaceReading
     public var report: DailyReport?
 
     public init(day: String, capturedAt: Date, photoFile: String,
-                measurement: Measurement, report: DailyReport? = nil) {
+                measurement: FaceReading, report: DailyReport? = nil) {
         self.day = day
         self.capturedAt = capturedAt
         self.photoFile = photoFile

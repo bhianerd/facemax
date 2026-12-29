@@ -117,7 +117,7 @@ public struct Point2: Codable, Equatable, Sendable {
 }
 
 /// Everything measured from one photo.
-public struct Measurement: Codable, Equatable, Sendable {
+public struct FaceReading: Codable, Equatable, Sendable {
     /// Apple Vision's face capture quality, 0...1 (sharpness, lighting, pose).
     public var quality: Double
     /// Mean lightness of the cheeks, 0...1.

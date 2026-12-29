@@ -51,7 +51,7 @@ public enum Timelapse {
     }
 
     /// Draws one photo into an output-sized frame so its eyes land on the target points.
-    public static func alignedImage(image: CGImage, measurement: Measurement) -> CGImage? {
+    public static func alignedImage(image: CGImage, measurement: FaceReading) -> CGImage? {
         let w = Int(outputSize.width), h = Int(outputSize.height)
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(),
@@ -60,7 +60,7 @@ public enum Timelapse {
         return ctx.makeImage()
     }
 
-    static func alignedFrame(image: CGImage, measurement: Measurement, pool: CVPixelBufferPool?) -> CVPixelBuffer? {
+    static func alignedFrame(image: CGImage, measurement: FaceReading, pool: CVPixelBufferPool?) -> CVPixelBuffer? {
         var buffer: CVPixelBuffer?
         if let pool {
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
@@ -78,7 +78,7 @@ public enum Timelapse {
         return buffer
     }
 
-    static func draw(image: CGImage, measurement: Measurement, in ctx: CGContext, width w: Int, height h: Int) {
+    static func draw(image: CGImage, measurement: FaceReading, in ctx: CGContext, width w: Int, height h: Int) {
         ctx.setFillColor(CGColor(gray: 0, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         guard let le = measurement.leftEye, let re = measurement.rightEye else { return }

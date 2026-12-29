@@ -16,7 +16,7 @@ public struct Baseline: Sendable {
     public let count: Int
 
     /// `history` is oldest first and should not include the photo being scored.
-    public init(history: [Measurement]) {
+    public init(history: [FaceReading]) {
         let usable = history.filter { !$0.isLowLight }.suffix(Baseline.windowDays)
         count = usable.count
         var ref: [Metric: Double] = [:]

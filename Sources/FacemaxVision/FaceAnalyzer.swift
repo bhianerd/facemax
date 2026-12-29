@@ -17,7 +17,7 @@ public enum AnalysisError: Error, LocalizedError, Equatable {
 }
 
 public struct Analysis: Sendable {
-    public var measurement: Measurement
+    public var measurement: FaceReading
     /// Normalized, top-left origin.
     public var faceBox: CGRect
     public var shouldersFound: Bool
@@ -104,7 +104,7 @@ public enum FaceAnalyzer {
         guard cheeks.count > 0 else { throw AnalysisError.noFace }
         let skin = cheeks + foreheadStats
 
-        var m = Measurement(quality: quality, brightness: cheeks.meanL / 100,
+        var m = FaceReading(quality: quality, brightness: cheeks.meanL / 100,
                             leftEye: Point2(x: Double(leftEye.x), y: Double(leftEye.y)),
                             rightEye: Point2(x: Double(rightEye.x), y: Double(rightEye.y)))
         let cheekL100 = max(cheeks.meanL, 1)

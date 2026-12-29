@@ -46,7 +46,7 @@ public final class Store: @unchecked Sendable {
     /// Scores `measurement` against earlier days and saves it as `day`'s record,
     /// replacing a retake from the same day. Returns the new record.
     @discardableResult
-    public func addDay(_ day: String, capturedAt: Date, measurement: Measurement) throws -> DayRecord {
+    public func addDay(_ day: String, capturedAt: Date, measurement: FaceReading) throws -> DayRecord {
         var records = load().filter { $0.day != day }
         let previous = records.filter { $0.day < day }
         let report = Scorer.report(day: day, today: measurement, previous: previous)
