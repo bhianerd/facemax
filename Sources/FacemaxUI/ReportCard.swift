@@ -3,9 +3,9 @@ import SwiftUI
 import FacemaxCore
 
 public struct ScoreRing: View {
-    var category: Category
+    var category: ScoreCategory
     var score: Int?
-    public init(category: Category, score: Int?) {
+    public init(category: ScoreCategory, score: Int?) {
         self.category = category
         self.score = score
     }
@@ -61,7 +61,7 @@ public struct ReportCard: View {
                             Text(record.capturedAt.formatted(date: .abbreviated, time: .omitted))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        HStack { ForEach(Category.allCases) { ScoreRing(category: $0, score: report.score($0)) } }
+                        HStack { ForEach(ScoreCategory.allCases) { ScoreRing(category: $0, score: report.score($0)) } }
                     }
                 }
                 Text(report.tip.text).fixedSize(horizontal: false, vertical: true)

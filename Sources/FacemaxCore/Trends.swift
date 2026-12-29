@@ -19,7 +19,7 @@ public enum Trends {
         guard recent.count >= slipDaysNeeded else { return [] }
 
         var notes: [SlipNote] = []
-        for category in Category.allCases {
+        for category in ScoreCategory.allCases {
             // Metric-level: the same thing past your usual on most recent days, including today.
             var worst: (Metric, Int, Double)?
             for metric in Metric.allCases where metric.category == category {
@@ -51,7 +51,7 @@ public enum Trends {
         public var id: String { "\(category.rawValue)-\(day)" }
         public var day: String
         public var date: Date
-        public var category: Category
+        public var category: ScoreCategory
         public var score: Double
     }
 
@@ -59,7 +59,7 @@ public enum Trends {
     public static func daily(_ records: [DayRecord], calendar: Calendar = .current) -> [Point] {
         records.flatMap { record -> [Point] in
             guard let report = record.report, let date = DayKey.date(from: record.day, calendar: calendar) else { return [] }
-            return Category.allCases.compactMap { category in
+            return ScoreCategory.allCases.compactMap { category in
                 report.score(category).map { Point(day: record.day, date: date, category: category, score: Double($0)) }
             }
         }
@@ -70,7 +70,7 @@ public enum Trends {
     public static func rolling(_ records: [DayRecord], window: Int = 7, calendar: Calendar = .current) -> [Point] {
         let points = daily(records, calendar: calendar)
         var out: [Point] = []
-        for category in Category.allCases {
+        for category in ScoreCategory.allCases {
             let series = points.filter { $0.category == category }
             for i in series.indices {
                 let slice = series[max(0, i - window + 1)...i].map(\.score)
@@ -83,7 +83,7 @@ public enum Trends {
     }
 
     /// This week versus last week, per category. Nil when there isn't enough data.
-    public static func weekOverWeek(_ records: [DayRecord], category: Category) -> Double? {
+    public static func weekOverWeek(_ records: [DayRecord], category: ScoreCategory) -> Double? {
         let scores = records.compactMap { $0.report?.score(category) }.map(Double.init)
         guard scores.count >= 10 else { return nil }
         let thisWeek = scores.suffix(7)

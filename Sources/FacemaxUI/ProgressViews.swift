@@ -32,14 +32,14 @@ public struct TrendsView: View {
                 }
                 .chartYScale(domain: 40...100)
                 .chartForegroundStyleScale([
-                    Category.skin.title: Color.teal,
-                    Category.grooming.title: Color.purple,
-                    Category.posture.title: Color.orange,
+                    ScoreCategory.skin.title: Color.teal,
+                    ScoreCategory.grooming.title: Color.purple,
+                    ScoreCategory.posture.title: Color.orange,
                 ])
                 .frame(minHeight: 220)
 
                 HStack(spacing: 20) {
-                    ForEach(Category.allCases) { category in
+                    ForEach(ScoreCategory.allCases) { category in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(category.title).font(.caption).foregroundStyle(.secondary)
                             Text(weekText(category)).font(.callout)
@@ -55,7 +55,7 @@ public struct TrendsView: View {
         }
     }
 
-    func weekText(_ category: Category) -> String {
+    func weekText(_ category: ScoreCategory) -> String {
         guard let delta = Trends.weekOverWeek(records, category: category) else { return "Not enough days yet" }
         if abs(delta) < 2 { return "Steady vs last week" }
         return delta > 0 ? String(format: "Up %.0f vs last week", delta) : String(format: "Down %.0f vs last week", -delta)
@@ -102,7 +102,7 @@ public struct CompareView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 if let report = record.report {
-                    HStack { ForEach(Category.allCases) { ScoreRing(category: $0, score: report.score($0)) } }
+                    HStack { ForEach(ScoreCategory.allCases) { ScoreRing(category: $0, score: report.score($0)) } }
                 }
             }
         }

@@ -1,10 +1,10 @@
 import Foundation
 
 public struct Tip: Codable, Equatable, Sendable {
-    public var category: Category?
+    public var category: ScoreCategory?
     public var metric: Metric?
     public var text: String
-    public init(category: Category?, metric: Metric?, text: String) {
+    public init(category: ScoreCategory?, metric: Metric?, text: String) {
         self.category = category
         self.metric = metric
         self.text = text
@@ -13,16 +13,16 @@ public struct Tip: Codable, Equatable, Sendable {
 
 /// A gentle note that something has drifted from your usual over the last week.
 public struct SlipNote: Codable, Equatable, Sendable {
-    public var category: Category
+    public var category: ScoreCategory
     public var text: String
-    public init(category: Category, text: String) {
+    public init(category: ScoreCategory, text: String) {
         self.category = category
         self.text = text
     }
 }
 
 public struct DailyReport: Codable, Equatable, Sendable {
-    /// 0...100 per category, keyed by `Category.rawValue`. Missing when nothing in the
+    /// 0...100 per category, keyed by `ScoreCategory.rawValue`. Missing when nothing in the
     /// category could be measured (for example shoulders out of frame).
     public var scores: [String: Int]
     /// Per-metric deviation from your baseline, positive = slipped. Used for tips and slip notes.
@@ -43,7 +43,7 @@ public struct DailyReport: Codable, Equatable, Sendable {
         self.lowLight = lowLight
     }
 
-    public func score(_ category: Category) -> Int? { scores[category.rawValue] }
+    public func score(_ category: ScoreCategory) -> Int? { scores[category.rawValue] }
     public func deviation(_ metric: Metric) -> Double? { deviations[metric.rawValue] }
     public var isLearning: Bool { baselineDays < Baseline.minimumDays }
 }

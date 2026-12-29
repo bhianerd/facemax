@@ -30,7 +30,7 @@ public enum Scorer {
         }
 
         var scores: [String: Int] = [:]
-        for category in Category.allCases {
+        for category in ScoreCategory.allCases {
             var total = 0.0
             var weights = 0.0
             for metric in Metric.allCases where metric.category == category {

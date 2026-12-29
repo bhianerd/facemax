@@ -2,7 +2,7 @@ import Foundation
 
 /// The three things the daily check scores. All of them are things you can change.
 /// There is deliberately no overall looks score.
-public enum Category: String, Codable, CaseIterable, Sendable, Identifiable {
+public enum ScoreCategory: String, Codable, CaseIterable, Sendable, Identifiable {
     case skin, grooming, posture
     public var id: String { rawValue }
 
@@ -52,7 +52,7 @@ public enum Metric: String, CaseIterable, Codable, Sendable {
     case faceToShoulder   // face width / shoulder width (grows when the head comes toward the camera)
     case headRoll         // head tilt in degrees
 
-    public var category: Category {
+    public var category: ScoreCategory {
         switch self {
         case .redness, .texture, .spotFraction, .underEyeShadow: return .skin
         case .beardDensity, .cheekStubble, .browGap, .hairHeight, .hairRoughness: return .grooming

@@ -110,7 +110,7 @@ public enum TipLibrary {
         slipTips[metric] ?? "This has drifted from your usual this week."
     }
 
-    public static func categorySlipText(for category: Category) -> String {
+    public static func categorySlipText(for category: ScoreCategory) -> String {
         switch category {
         case .skin: return "Skin scores have been lower this week than your usual. A few nights of the basics (wash, moisturize, sleep) usually brings them back."
         case .grooming: return "Grooming has drifted this week compared with your usual. A trim and a tidy-up this weekend would reset it."

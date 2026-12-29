@@ -5,7 +5,7 @@ final class ScoringTests: XCTestCase {
     func testSteadyHistoryScoresNearUsual() {
         let records = Simulation.history(days: 40)
         let reports = records.suffix(20).compactMap(\.report)
-        for category in Category.allCases {
+        for category in ScoreCategory.allCases {
             let avg = reports.compactMap { $0.score(category) }.map(Double.init).reduce(0, +) / Double(reports.count)
             XCTAssert((78...96).contains(avg), "\(category) averaged \(avg)")
         }
@@ -104,7 +104,7 @@ final class ScoringTests: XCTestCase {
     func testTipsNeverMentionLooksJudgments() {
         let banned = ["ugly", "attractive", "jaw shape", "face shape", "weight", "fat", "bone"]
         let all = TipLibrary.tips.values.flatMap { $0 } + Array(TipLibrary.slipTips.values)
-            + Category.allCases.map(TipLibrary.categorySlipText)
+            + ScoreCategory.allCases.map(TipLibrary.categorySlipText)
         for text in all {
             for word in banned { XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)") }
         }

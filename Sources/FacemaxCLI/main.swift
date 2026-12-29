@@ -47,7 +47,7 @@ case "simulate":
                                      drift: [.beardDensity: 0.14, .hairHeight: 0.08])
     for r in records {
         guard let report = r.report else { continue }
-        let s = Category.allCases.map { "\($0.title.prefix(4)) \(report.score($0).map(String.init) ?? "–")" }.joined(separator: "  ")
+        let s = ScoreCategory.allCases.map { "\($0.title.prefix(4)) \(report.score($0).map(String.init) ?? "–")" }.joined(separator: "  ")
         print("\(r.day)  \(s)  | \(report.tip.text)")
         for note in report.slipping { print("            slipping: \(note.text)") }
     }

@@ -4,3 +4,11 @@ dist/
 *.xcodeproj
 Tests/FacemaxVisionTests/Fixtures/portrait.jpg
 .DS_Store
+# Never commit photos or app data (the app keeps them in ~/Library/Application Support/Facemax)
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.mov
+*.mp4
+Facemax-data/
