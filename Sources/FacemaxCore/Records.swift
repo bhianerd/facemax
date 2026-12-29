@@ -69,14 +69,28 @@ public struct DayRecord: Codable, Equatable, Identifiable, Sendable {
 }
 
 public enum DayKey {
-    public static func string(for date: Date, calendar: Calendar = .current) -> String {
+    /// Day keys always use the Gregorian calendar in the Mac's time zone, so they stay unique and
+    /// sortable whatever calendar the system is set to (for example one with leap months).
+    public static var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .current
+        return c
+    }
+
+    public static func string(for date: Date, calendar: Calendar = DayKey.calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    public static func date(from key: String, calendar: Calendar = .current) -> Date? {
+    public static func date(from key: String, calendar: Calendar = DayKey.calendar) -> Date? {
         let parts = key.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// Whole days from `from` to `to`, or nil if either key can't be read.
+    public static func daysBetween(_ from: String, _ to: String, calendar: Calendar = DayKey.calendar) -> Int? {
+        guard let a = date(from: from, calendar: calendar), let b = date(from: to, calendar: calendar) else { return nil }
+        return calendar.dateComponents([.day], from: a, to: b).day
     }
 }

@@ -16,9 +16,13 @@ public enum Timelapse {
                               progress: ((Double) -> Void)? = nil) async throws {
         let usable = records.filter { $0.measurement.leftEye != nil && $0.measurement.rightEye != nil }
         guard !usable.isEmpty else { throw CocoaError(.fileReadNoSuchFile) }
-        try? FileManager.default.removeItem(at: url)
+        // Write next to the destination and swap it in only once the video is finished,
+        // so a failed export never removes an existing file.
+        let temp = url.deletingLastPathComponent()
+            .appendingPathComponent(".facemax-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: temp) }
 
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let writer = try AVAssetWriter(outputURL: temp, fileType: .mp4)
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(outputSize.width),
@@ -48,6 +52,11 @@ public enum Timelapse {
         input.markAsFinished()
         await writer.finishWriting()
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
+        } else {
+            try FileManager.default.moveItem(at: temp, to: url)
+        }
     }
 
     /// Draws one photo into an output-sized frame so its eyes land on the target points.

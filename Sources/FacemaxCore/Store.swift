@@ -1,13 +1,14 @@
 import Foundation
 
 /// Everything stays on this Mac: ~/Library/Application Support/Facemax/
-///   photos/yyyy-MM-dd.jpg
+///   photos/<day>-<time>.jpg
 ///   records.json
 /// Nothing is uploaded anywhere.
 public final class Store: @unchecked Sendable {
     public let root: URL
     public var photosDir: URL { root.appendingPathComponent("photos", isDirectory: true) }
     var recordsURL: URL { root.appendingPathComponent("records.json") }
+    /// Held across every read-modify-write so overlapping captures can't drop each other's records.
     private let lock = NSLock()
 
     public static var defaultRoot: URL {
@@ -22,47 +23,72 @@ public final class Store: @unchecked Sendable {
     }
 
     public func photoURL(for record: DayRecord) -> URL { photosDir.appendingPathComponent(record.photoFile) }
-    public func photoURL(forDay day: String) -> URL { photosDir.appendingPathComponent("\(day).jpg") }
+    public func photoURL(named file: String) -> URL { photosDir.appendingPathComponent(file) }
 
-    /// All records, oldest first.
-    public func load() -> [DayRecord] {
-        lock.lock(); defer { lock.unlock() }
-        guard let data = try? Data(contentsOf: recordsURL) else { return [] }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let records = (try? decoder.decode([DayRecord].self, from: data)) ?? []
-        return records.sorted { $0.day < $1.day }
+    /// A fresh file name for a new photo, so a retake never overwrites the photo its record still points to.
+    public static func newPhotoFile(day: String, at date: Date = Date()) -> String {
+        "\(day)-\(Int(date.timeIntervalSince1970 * 1000)).jpg"
     }
 
-    public func save(_ records: [DayRecord]) throws {
+    /// All records, oldest first. Empty only when there's no history yet; a history that can't be
+    /// read throws, so nothing ever saves over it.
+    public func load() throws -> [DayRecord] {
         lock.lock(); defer { lock.unlock() }
+        return try unlockedLoad()
+    }
+
+    /// Scores `measurement` against earlier days and saves it as `day`'s record, replacing a retake
+    /// from the same day. The replaced record's photo is removed only after the save succeeds.
+    @discardableResult
+    public func addDay(_ day: String, capturedAt: Date, measurement: FaceReading, photoFile: String) throws -> DayRecord {
+        lock.lock(); defer { lock.unlock() }
+        let existing = try unlockedLoad()
+        let replaced = existing.first { $0.day == day }
+        var records = existing.filter { $0.day != day }
+        let previous = records.filter { $0.day < day }
+        let report = Scorer.report(day: day, today: measurement, previous: previous)
+        let record = DayRecord(day: day, capturedAt: capturedAt, photoFile: photoFile,
+                               measurement: measurement, report: report)
+        records.append(record)
+        try unlockedSave(records)
+        if let old = replaced, old.photoFile != photoFile {
+            try? FileManager.default.removeItem(at: photoURL(for: old))
+        }
+        return record
+    }
+
+    /// Removes the photo first, then the record, so a photo that can't be deleted keeps its record
+    /// and the delete can be tried again.
+    public func delete(day: String) throws {
+        lock.lock(); defer { lock.unlock() }
+        var records = try unlockedLoad()
+        guard let record = records.first(where: { $0.day == day }) else { return }
+        do {
+            try FileManager.default.removeItem(at: photoURL(for: record))
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Already gone.
+        }
+        records.removeAll { $0.day == day }
+        try unlockedSave(records)
+    }
+
+    public func hasRecord(for day: String) throws -> Bool { try load().contains { $0.day == day } }
+
+    // MARK: - Unlocked helpers (callers hold `lock`)
+
+    private func unlockedLoad() throws -> [DayRecord] {
+        guard FileManager.default.fileExists(atPath: recordsURL.path) else { return [] }
+        let data = try Data(contentsOf: recordsURL)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([DayRecord].self, from: data).sorted { $0.day < $1.day }
+    }
+
+    private func unlockedSave(_ records: [DayRecord]) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(records.sorted { $0.day < $1.day })
         try data.write(to: recordsURL, options: .atomic)
     }
-
-    /// Scores `measurement` against earlier days and saves it as `day`'s record,
-    /// replacing a retake from the same day. Returns the new record.
-    @discardableResult
-    public func addDay(_ day: String, capturedAt: Date, measurement: FaceReading) throws -> DayRecord {
-        var records = load().filter { $0.day != day }
-        let previous = records.filter { $0.day < day }
-        let report = Scorer.report(day: day, today: measurement, previous: previous)
-        let record = DayRecord(day: day, capturedAt: capturedAt, photoFile: "\(day).jpg",
-                               measurement: measurement, report: report)
-        records.append(record)
-        try save(records)
-        return record
-    }
-
-    public func delete(day: String) throws {
-        var records = load()
-        records.removeAll { $0.day == day }
-        try save(records)
-        try? FileManager.default.removeItem(at: photoURL(forDay: day))
-    }
-
-    public func hasRecord(for day: String) -> Bool { load().contains { $0.day == day } }
 }

@@ -18,6 +18,10 @@ for a in "$@"; do
   esac
 done
 
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "Local changes found. Commit or stash them first, so the release matches its tag." >&2
+  exit 1
+fi
 git checkout main >/dev/null 2>&1
 git pull --ff-only
 

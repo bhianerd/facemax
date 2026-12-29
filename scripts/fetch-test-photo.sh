@@ -14,5 +14,9 @@ for it in items:
         print(it["links"][0]["href"].replace("~thumb", "~medium")); break
 ')"
 [[ -n "$URL" ]] || { echo "Couldn't find a portrait in NASA's image library." >&2; exit 1; }
-curl -fsSL "$URL" -o "$OUT"
+TMP="$(mktemp "${OUT}.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
+curl -fsSL "$URL" -o "$TMP"
+mv "$TMP" "$OUT"
+trap - EXIT
 echo "Saved $OUT from $URL"

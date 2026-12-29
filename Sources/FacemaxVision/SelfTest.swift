@@ -42,18 +42,32 @@ public enum SelfTest {
                   "\(fmt(b[.beardDensity])) -> \(fmt(m[.beardDensity]))")
         } else { check("darker lower face raises beard reading", false, "variant failed") }
 
-        if let img = ImageVariants.rotated(image, degrees: 8), let m = try? FaceAnalyzer.analyze(img).measurement {
-            check("tilted photo raises head tilt", abs(m[.headRoll] ?? 0) > abs(b[.headRoll] ?? 0) + 5,
+        // Rotating the photo 8 degrees counterclockwise should change each signed angle by about -8 degrees
+        // (angles are measured with y pointing down).
+        let rotation = 8.0
+        func turnedBy(_ before: Double?, _ after: Double?) -> Bool {
+            guard let before, let after else { return false }
+            return abs((after - before) + rotation) < 3
+        }
+        if let img = ImageVariants.rotated(image, degrees: rotation), let m = try? FaceAnalyzer.analyze(img).measurement {
+            check("tilted photo turns head tilt by the rotation", turnedBy(b[.headRoll], m[.headRoll]),
                   "\(fmt(b[.headRoll])) -> \(fmt(m[.headRoll]))")
             if base.shouldersFound {
-                check("tilted photo raises shoulder tilt", abs(m[.shoulderTilt] ?? 0) > abs(b[.shoulderTilt] ?? 0) + 4,
+                check("tilted photo turns shoulder tilt by the rotation", turnedBy(b[.shoulderTilt], m[.shoulderTilt]),
                       "\(fmt(b[.shoulderTilt])) -> \(fmt(m[.shoulderTilt]))")
             }
-        } else { check("tilted photo raises head tilt", false, "variant failed") }
+        } else { check("tilted photo turns head tilt by the rotation", false, "variant failed") }
 
-        if let img = ImageVariants.dimmer(image), let m = try? FaceAnalyzer.analyze(img).measurement {
-            check("dim photo reads darker", m.brightness < b.brightness - 0.1, "\(fmt(b.brightness)) -> \(fmt(m.brightness))")
-        } else { check("dim photo reads darker", true, "Vision found no face in the very dim version (acceptable)") }
+        if let img = ImageVariants.dimmer(image) {
+            do {
+                let m = try FaceAnalyzer.analyze(img).measurement
+                check("dim photo reads darker", m.brightness < b.brightness - 0.1, "\(fmt(b.brightness)) -> \(fmt(m.brightness))")
+            } catch AnalysisError.noFace {
+                check("dim photo reads darker", true, "Vision found no face in the very dim version (acceptable)")
+            } catch {
+                check("dim photo reads darker", false, "analysis failed: \(error)")
+            }
+        } else { check("dim photo reads darker", false, "dim variant couldn't be made") }
 
         // Full path: six ordinary days, then a day with a heavier beard.
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("facemax-selftest-\(UUID().uuidString)")
@@ -63,12 +77,12 @@ public enum SelfTest {
         let start = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
         for i in 0..<6 {
             let date = calendar.date(byAdding: .day, value: i, to: start)!
-            _ = try? store.addDay(DayKey.string(for: date), capturedAt: date, measurement: b)
+            _ = try? store.addDay(DayKey.string(for: date), capturedAt: date, measurement: b, photoFile: "day\(i).jpg")
         }
         if let img = beardImage, let m = try? FaceAnalyzer.analyze(img).measurement {
             let date = calendar.date(byAdding: .day, value: 6, to: start)!
-            let ordinary = store.load().last?.report?.score(.grooming)
-            let record = try? store.addDay(DayKey.string(for: date), capturedAt: date, measurement: m)
+            let ordinary = (try? store.load())?.last?.report?.score(.grooming)
+            let record = try? store.addDay(DayKey.string(for: date), capturedAt: date, measurement: m, photoFile: "day6.jpg")
             let grooming = record?.report?.score(.grooming)
             check("heavier beard day scores lower on grooming with a grooming tip",
                   (grooming ?? 100) < (ordinary ?? 0) && record?.report?.tip.category == .grooming,

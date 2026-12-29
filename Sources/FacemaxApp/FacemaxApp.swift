@@ -107,7 +107,11 @@ final class Scheduler {
     private let model: AppModel
     private let prompt: () -> Void
     private var timer: Timer?
-    private var lastPrompt: Date?
+    /// Saved so quitting and reopening within the hour doesn't bring the camera straight back.
+    private var lastPrompt: Date? {
+        get { UserDefaults.standard.object(forKey: SettingsKey.lastPrompt) as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.lastPrompt) }
+    }
     private var observers: [NSObjectProtocol] = []
 
     init(model: AppModel, prompt: @escaping () -> Void) {

@@ -25,7 +25,7 @@ public enum Simulation {
     ///   - drift: per-metric change added linearly from `driftStart` to the last day.
     public static func history(days: Int, start: Date = Date(timeIntervalSince1970: 1_798_761_600),
                                seed: UInt64 = 7, driftStart: Int? = nil,
-                               drift: [Metric: Double] = [:], calendar: Calendar = .current) -> [DayRecord] {
+                               drift: [Metric: Double] = [:], calendar: Calendar = DayKey.calendar) -> [DayRecord] {
         var rng = RNG(state: seed)
         var records: [DayRecord] = []
         for i in 0..<days {

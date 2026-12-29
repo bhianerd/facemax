@@ -136,8 +136,8 @@ public enum FaceAnalyzer {
             if let s = mask.shoulders(faceBox: fb, noseY: noseY, imageSize: size) {
                 shouldersFound = true
                 m[.shoulderTilt] = s.tilt
-                m[.neckRatio] = s.neckRatio
-                m[.faceToShoulder] = s.faceToShoulder
+                if let v = s.neckRatio { m[.neckRatio] = v }
+                if let v = s.faceToShoulder { m[.faceToShoulder] = v }
             }
             if let hair = mask.hair(faceBox: fb) {
                 hairFound = true

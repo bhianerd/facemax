@@ -84,13 +84,71 @@ final class ScoringTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = Store(root: dir)
         let sim = Simulation.history(days: 3)
-        for r in sim { try store.addDay(r.day, capturedAt: r.capturedAt, measurement: r.measurement) }
-        try store.addDay(sim[2].day, capturedAt: Date(), measurement: sim[0].measurement)
-        let loaded = store.load()
+        for r in sim {
+            try Data("x".utf8).write(to: store.photoURL(named: r.photoFile))
+            try store.addDay(r.day, capturedAt: r.capturedAt, measurement: r.measurement, photoFile: r.photoFile)
+        }
+        // Retake day 3 with a new file: the old photo goes only after the new record is saved.
+        try Data("y".utf8).write(to: store.photoURL(named: "retake.jpg"))
+        try store.addDay(sim[2].day, capturedAt: Date(), measurement: sim[0].measurement, photoFile: "retake.jpg")
+        let loaded = try store.load()
         XCTAssertEqual(loaded.map(\.day), sim.map(\.day))
         XCTAssertEqual(loaded[2].measurement, sim[0].measurement)
+        XCTAssertEqual(loaded[2].photoFile, "retake.jpg")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.photoURL(named: sim[2].photoFile).path))
         try store.delete(day: sim[1].day)
-        XCTAssertEqual(store.load().count, 2)
+        XCTAssertEqual(try store.load().count, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.photoURL(named: sim[1].photoFile).path))
+    }
+
+    func testUnreadableHistoryIsNeverOverwritten() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let garbage = Data("{not json".utf8)
+        try garbage.write(to: dir.appendingPathComponent("records.json"))
+        XCTAssertThrowsError(try store.load())
+        let m = Simulation.history(days: 1)[0].measurement
+        XCTAssertThrowsError(try store.addDay("2027-01-01", capturedAt: Date(), measurement: m, photoFile: "a.jpg"))
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("records.json")), garbage)
+    }
+
+    func testOverlappingAddsKeepEveryDay() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let sim = Simulation.history(days: 20)
+        DispatchQueue.concurrentPerform(iterations: sim.count) { i in
+            _ = try? store.addDay(sim[i].day, capturedAt: sim[i].capturedAt, measurement: sim[i].measurement, photoFile: sim[i].photoFile)
+        }
+        XCTAssertEqual(try store.load().count, 20)
+    }
+
+    func testWeekOverWeekUsesCalendarWeeks() {
+        let records = Simulation.history(days: 14)
+        // A gap: next photo three weeks later. Last week has no photos, so there's nothing to compare.
+        var later = Simulation.history(days: 1, start: DayKey.date(from: "2027-02-04")!)
+        later[0].report = records.last!.report
+        XCTAssertNil(Trends.weekOverWeek(records + later, category: .skin))
+        XCTAssertNotNil(Trends.weekOverWeek(records, category: .skin))
+    }
+
+    func testCategoryWindowsUseCalendarDays() {
+        let records = Simulation.history(days: 40)
+        let today = "2027-03-01" // weeks after the last photo
+        let windows = Trends.categoryWindows(day: today, previous: records)
+        XCTAssertTrue(windows.recent.isEmpty)
+        let lastDay = records.last!.day
+        let next = DayKey.string(for: DayKey.calendar.date(byAdding: .day, value: 1, to: DayKey.date(from: lastDay)!)!)
+        let w2 = Trends.categoryWindows(day: next, previous: records)
+        XCTAssertEqual(w2.recent.count, 6)
+        XCTAssertEqual(w2.older.count, 28)
+    }
+
+    func testDayKeysAreGregorian() {
+        var chinese = Calendar(identifier: .chinese)
+        chinese.timeZone = .current
+        let date = DayKey.date(from: "2027-07-15")!
+        XCTAssertEqual(DayKey.string(for: date), "2027-07-15")
+        XCTAssertNotEqual(DayKey.string(for: date, calendar: chinese), "2027-07-15")
     }
 
     func testTrendsRolling() {

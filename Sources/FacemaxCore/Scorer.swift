@@ -44,7 +44,7 @@ public enum Scorer {
         let partial = DailyReport(scores: scores, deviations: deviations,
                                   tip: Tip(category: nil, metric: nil, text: ""),
                                   slipping: [], baselineDays: usedDays, lowLight: today.isLowLight)
-        let slipping = Trends.slipNotes(today: partial, previous: previous)
+        let slipping = Trends.slipNotes(today: partial, day: day, previous: previous)
         let tip = TipLibrary.pick(day: day, report: partial)
         return DailyReport(scores: scores, deviations: deviations, tip: tip, slipping: slipping,
                            baselineDays: usedDays, lowLight: today.isLowLight)

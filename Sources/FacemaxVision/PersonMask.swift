@@ -68,13 +68,17 @@ struct PersonMask {
     }
 
     /// Shoulders: the outline's height either side of the head gives the tilt; the outline's width
-    /// just below gives shoulder width, compared with the neck length and face width.
+    /// just below gives shoulder width, compared with the neck length and face width. The width-based
+    /// ratios are nil when the outline runs off the edge of the frame, since the width would be cut short.
     func shoulders(faceBox fb: CGRect, noseY: Double, imageSize size: CGSize)
-        -> (tilt: Double, neckRatio: Double, faceToShoulder: Double)? {
+        -> (tilt: Double, neckRatio: Double?, faceToShoulder: Double?)? {
         let fw = Double(fb.width), fh = Double(fb.height)
         let xL = Double(fb.minX) - 0.55 * fw, xR = Double(fb.maxX) + 0.55 * fw
         guard xL > 0.02, xR < 0.98 else { return nil }
         func shoulderTop(_ x: Double) -> Double? {
+            // Already inside the outline at chin height (a raised shoulder, a hand, long hair):
+            // there's no shoulder edge to find below it.
+            if (-2...2).contains(where: { isPerson(x + Double($0) * 0.015 * fw, Double(fb.maxY)) }) { return nil }
             let samples = (-2...2).compactMap { topOfPerson(x: x + Double($0) * 0.015 * fw, from: Double(fb.maxY), to: 1) }
             guard samples.count >= 3, let maxV = samples.max(), maxV < 0.995 else { return nil }
             return Stats2.mean(samples)
@@ -91,7 +95,9 @@ struct PersonMask {
         while x <= 1 { if isPerson(x, row) { left = x; break }; x += step }
         x = 1.0
         while x >= 0 { if isPerson(x, row) { right = x; break }; x -= step }
-        guard let l = left, let r = right, r - l > fw * 1.3 else { return nil }
+        guard let l = left, let r = right, r - l > fw * 1.3 else { return (tilt, nil, nil) }
+        let edge = 2 * step
+        if l <= edge || r >= 1 - edge { return (tilt, nil, nil) }
         let widthPx = (r - l) * W
         let neckRatio = ((yL + yR) / 2 - noseY) * H / widthPx
         return (tilt, neckRatio, fw * W / widthPx)

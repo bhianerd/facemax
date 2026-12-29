@@ -53,10 +53,25 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
     private var latest: CVPixelBuffer?
     private var lastCheck = Date.distantPast
     var onFit: (@Sendable (Fit) -> Void)?
+    var onFirstFrame: (@Sendable () -> Void)?
+    private var waitingForFirstFrame = true
+
+    /// Forgets the last frame, so a restarted camera can't hand back a photo from before.
+    func reset() {
+        lock.lock()
+        latest = nil
+        waitingForFirstFrame = true
+        lock.unlock()
+    }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        lock.lock(); latest = buffer; lock.unlock()
+        lock.lock()
+        latest = buffer
+        let first = waitingForFirstFrame
+        waitingForFirstFrame = false
+        lock.unlock()
+        if first { onFirstFrame?() }
         let now = Date()
         guard now.timeIntervalSince(lastCheck) > 0.25 else { return }
         lastCheck = now
@@ -81,6 +96,8 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
 public final class CameraController: ObservableObject {
     @Published public private(set) var fit: Fit = .noFace
     @Published public private(set) var isRunning = false
+    /// True once a frame from the current run has arrived; capture waits for it.
+    @Published public private(set) var hasFrame = false
     @Published public private(set) var accessDenied = false
     @Published public private(set) var noCamera = false
 
@@ -94,6 +111,9 @@ public final class CameraController: ObservableObject {
     public init() {
         sink.onFit = { @Sendable [weak self] fit in
             Task { @MainActor in self?.fit = fit }
+        }
+        sink.onFirstFrame = { @Sendable [weak self] in
+            Task { @MainActor in self?.hasFrame = true }
         }
     }
 
@@ -110,6 +130,9 @@ public final class CameraController: ObservableObject {
             guard configure() else { noCamera = true; return }
             configured = true
         }
+        sink.reset()
+        hasFrame = false
+        fit = .noFace
         let session = self.session
         queue.async { session.startRunning() }
         isRunning = true
@@ -119,11 +142,12 @@ public final class CameraController: ObservableObject {
         let session = self.session
         queue.async { session.stopRunning() }
         isRunning = false
+        hasFrame = false
     }
 
     /// The current frame, mirrored to match what you see on screen.
     public func capture() -> CGImage? {
-        guard let buffer = sink.snapshot() else { return nil }
+        guard isRunning, hasFrame, let buffer = sink.snapshot() else { return nil }
         let image = CIImage(cvPixelBuffer: buffer).oriented(.upMirrored)
         return ciContext.createCGImage(image, from: image.extent)
     }

@@ -59,7 +59,7 @@ public struct CaptureView: View {
             if let result {
                 ReportCard(record: result, image: model.image(for: result))
                 HStack {
-                    Button("Retake") { self.result = nil; Task { await camera.start() } }
+                    Button("Retake") { result = nil; resetHold(); Task { await camera.start() } }
                     Spacer()
                     Button("Done") { onDone() }.keyboardShortcut(.defaultAction)
                 }
@@ -84,7 +84,7 @@ public struct CaptureView: View {
                     Button("Not now") { onDone() }
                     Button("Take photo") { Task { await snap() } }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(working || !camera.isRunning)
+                        .disabled(working || !camera.isRunning || !camera.hasFrame)
                 }
             }
         }
@@ -103,7 +103,10 @@ public struct CaptureView: View {
     }
 
     private func tick() {
-        guard autoSnap, result == nil, !working, camera.isRunning else { return }
+        guard autoSnap, result == nil, !working, camera.isRunning, camera.hasFrame else {
+            resetHold()
+            return
+        }
         if camera.fit == .good {
             let since = goodSince ?? Date()
             goodSince = since
@@ -124,8 +127,14 @@ public struct CaptureView: View {
         }
     }
 
+    private func resetHold() {
+        goodSince = nil
+        countdown = nil
+    }
+
     private func snap() async {
-        guard !working, let image = camera.capture() else { return }
+        resetHold()
+        guard !working, camera.isRunning, let image = camera.capture() else { return }
         working = true
         defer { working = false }
         do {

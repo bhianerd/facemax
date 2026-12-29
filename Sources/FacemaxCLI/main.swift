@@ -42,7 +42,11 @@ case "selftest":
     exit(failed == 0 ? 0 : 1)
 
 case "simulate":
-    let days = args.count >= 2 ? Int(args[1]) ?? 60 : 60
+    var days = 60
+    if args.count >= 2 {
+        guard let n = Int(args[1]), n > 0 else { fail("simulate needs a positive number of days, got \(args[1])") }
+        days = n
+    }
     let records = Simulation.history(days: days, driftStart: days - 14,
                                      drift: [.beardDensity: 0.14, .hairHeight: 0.08])
     for r in records {
@@ -55,7 +59,11 @@ case "simulate":
 case "render-previews":
     guard args.count >= 2 else { fail("render-previews needs an output folder") }
     let out = URL(fileURLWithPath: args[1], isDirectory: true)
-    let photo: NSImage? = args.count >= 3 ? NSImage(contentsOfFile: args[2]) : nil
+    let photo: NSImage? = {
+        guard args.count >= 3 else { return nil }
+        guard let image = NSImage(contentsOfFile: args[2]) else { fail("couldn't read photo \(args[2])") }
+        return image
+    }()
     MainActor.assumeIsolated {
         @MainActor func save<V: View>(_ view: V, _ name: String, width: CGFloat) {
             let renderer = ImageRenderer(content: view.frame(width: width).padding(16)
