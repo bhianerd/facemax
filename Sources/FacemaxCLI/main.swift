@@ -57,7 +57,7 @@ case "render-previews":
     let out = URL(fileURLWithPath: args[1], isDirectory: true)
     let photo: NSImage? = args.count >= 3 ? NSImage(contentsOfFile: args[2]) : nil
     MainActor.assumeIsolated {
-        func save<V: View>(_ view: V, _ name: String, width: CGFloat) {
+        @MainActor func save<V: View>(_ view: V, _ name: String, width: CGFloat) {
             let renderer = ImageRenderer(content: view.frame(width: width).padding(16)
                 .background(Color(nsColor: .windowBackgroundColor)))
             renderer.scale = 2
