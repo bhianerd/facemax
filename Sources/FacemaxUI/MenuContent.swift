@@ -4,6 +4,7 @@ import SwiftUI
 import FacemaxCore
 
 /// The menu bar window.
+@MainActor
 public struct MenuContent: View {
     @ObservedObject var model: AppModel
     @AppStorage(SettingsKey.enabled) private var enabled = true

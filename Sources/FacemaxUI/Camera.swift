@@ -52,7 +52,7 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
     private let lock = NSLock()
     private var latest: CVPixelBuffer?
     private var lastCheck = Date.distantPast
-    var onFit: ((Fit) -> Void)?
+    var onFit: (@Sendable (Fit) -> Void)?
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -92,8 +92,8 @@ public final class CameraController: ObservableObject {
     private var configured = false
 
     public init() {
-        sink.onFit = { [weak self] fit in
-            DispatchQueue.main.async { self?.fit = fit }
+        sink.onFit = { @Sendable [weak self] fit in
+            Task { @MainActor in self?.fit = fit }
         }
     }
 

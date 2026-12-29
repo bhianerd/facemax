@@ -63,6 +63,7 @@ public struct TrendsView: View {
 }
 
 /// Two days side by side.
+@MainActor
 public struct CompareView: View {
     @ObservedObject var model: AppModel
     @State private var leftDay: String = ""
@@ -109,6 +110,7 @@ public struct CompareView: View {
     }
 }
 
+@MainActor
 public struct TimelapseView: View {
     @ObservedObject var model: AppModel
     @State private var progress: Double?
@@ -153,6 +155,7 @@ public struct TimelapseView: View {
     }
 }
 
+@MainActor
 public struct ProgressRoot: View {
     @ObservedObject var model: AppModel
     public init(model: AppModel) { self.model = model }

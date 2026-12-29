@@ -36,6 +36,7 @@ public struct OutlineOverlay: View {
     }
 }
 
+@MainActor
 public struct CaptureView: View {
     @ObservedObject var model: AppModel
     @StateObject private var camera = CameraController()
