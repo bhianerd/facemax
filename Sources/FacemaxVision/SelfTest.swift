@@ -45,6 +45,10 @@ public enum SelfTest {
         if let img = ImageVariants.rotated(image, degrees: 8), let m = try? FaceAnalyzer.analyze(img).measurement {
             check("tilted photo raises head tilt", abs(m[.headRoll] ?? 0) > abs(b[.headRoll] ?? 0) + 5,
                   "\(fmt(b[.headRoll])) -> \(fmt(m[.headRoll]))")
+            if base.shouldersFound {
+                check("tilted photo raises shoulder tilt", abs(m[.shoulderTilt] ?? 0) > abs(b[.shoulderTilt] ?? 0) + 4,
+                      "\(fmt(b[.shoulderTilt])) -> \(fmt(m[.shoulderTilt]))")
+            }
         } else { check("tilted photo raises head tilt", false, "variant failed") }
 
         if let img = ImageVariants.dimmer(image), let m = try? FaceAnalyzer.analyze(img).measurement {

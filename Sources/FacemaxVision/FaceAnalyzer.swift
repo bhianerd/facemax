@@ -32,9 +32,8 @@ public enum FaceAnalyzer {
 
         let landmarksRequest = VNDetectFaceLandmarksRequest()
         let qualityRequest = VNDetectFaceCaptureQualityRequest()
-        let bodyRequest = VNDetectHumanBodyPoseRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        try handler.perform([landmarksRequest, qualityRequest, bodyRequest])
+        try handler.perform([landmarksRequest, qualityRequest])
 
         guard let face = (landmarksRequest.results ?? []).max(by: { area($0.boundingBox) < area($1.boundingBox) }),
               let lm = face.landmarks else { throw AnalysisError.noFace }
@@ -127,38 +126,24 @@ public enum FaceAnalyzer {
         let dy = Double((rightEye.y - leftEye.y) * size.height)
         m[.headRoll] = atan2(dy, dx) * 180 / .pi
 
-        // Posture from body pose.
+        // Posture and hair both come from the person outline (Vision person segmentation).
+        // Body-pose joints are unreliable in a tight shoulders-up crop, and using one source
+        // every day keeps the readings comparable with your baseline.
         var shouldersFound = false
-        if let body = (bodyRequest.results ?? []).first,
-           let joints = try? body.recognizedPoints(.all),
-           let ls = joints[.leftShoulder], let rs = joints[.rightShoulder],
-           ls.confidence > 0.3, rs.confidence > 0.3 {
-            let a = CGPoint(x: ls.location.x * size.width, y: (1 - ls.location.y) * size.height)
-            let b = CGPoint(x: rs.location.x * size.width, y: (1 - rs.location.y) * size.height)
-            let (left, right) = a.x < b.x ? (a, b) : (b, a)
-            let width = Double(hypot(right.x - left.x, right.y - left.y))
-            let faceWidthPx = Double(fw * size.width)
-            if width > faceWidthPx * 1.2 {
-                shouldersFound = true
-                m[.shoulderTilt] = atan2(Double(right.y - left.y), Double(right.x - left.x)) * 180 / .pi
-                let noseY: Double
-                if let n = joints[.nose], n.confidence > 0.3 {
-                    noseY = Double((1 - n.location.y) * size.height)
-                } else {
-                    noseY = Double(center(nose).y * size.height)
-                }
-                let shoulderMidY = Double(left.y + right.y) / 2
-                m[.neckRatio] = (shoulderMidY - noseY) / width
-                m[.faceToShoulder] = faceWidthPx / width
-            }
-        }
-
-        // Hair from person segmentation: how far the hair outline sits above the face, and how even it is.
         var hairFound = false
-        if let hair = hairOutline(image: image, faceBox: fb) {
-            hairFound = true
-            m[.hairHeight] = hair.height
-            m[.hairRoughness] = hair.roughness
+        if let mask = PersonMask(image: image) {
+            let noseY = Double(center(nose).y)
+            if let s = mask.shoulders(faceBox: fb, noseY: noseY, imageSize: size) {
+                shouldersFound = true
+                m[.shoulderTilt] = s.tilt
+                m[.neckRatio] = s.neckRatio
+                m[.faceToShoulder] = s.faceToShoulder
+            }
+            if let hair = mask.hair(faceBox: fb) {
+                hairFound = true
+                m[.hairHeight] = hair.height
+                m[.hairRoughness] = hair.roughness
+            }
         }
 
         return Analysis(measurement: m, faceBox: fb, shouldersFound: shouldersFound, hairFound: hairFound)
@@ -170,47 +155,6 @@ public enum FaceAnalyzer {
     }
 
     // MARK: - Helpers
-
-    static func hairOutline(image: CGImage, faceBox fb: CGRect) -> (height: Double, roughness: Double)? {
-        let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = .accurate
-        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        guard (try? handler.perform([request])) != nil,
-              let mask = request.results?.first?.pixelBuffer else { return nil }
-        CVPixelBufferLockBaseAddress(mask, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(mask) else { return nil }
-        let mw = CVPixelBufferGetWidth(mask), mh = CVPixelBufferGetHeight(mask)
-        let rowBytes = CVPixelBufferGetBytesPerRow(mask)
-        let bytes = base.assumingMemoryBound(to: UInt8.self)
-
-        let columns = 41
-        var tops: [Double] = []
-        for i in 0..<columns {
-            let nx = fb.minX + fb.width * (0.15 + 0.7 * CGFloat(i) / CGFloat(columns - 1))
-            let px = min(max(Int(nx * CGFloat(mw)), 0), mw - 1)
-            let limit = min(Int(fb.midY * CGFloat(mh)), mh)
-            var top: Int?
-            for py in 0..<limit where bytes[py * rowBytes + px] > 127 {
-                top = py
-                break
-            }
-            guard let t = top else { continue }
-            tops.append(Double(t) / Double(mh))
-        }
-        guard tops.count >= columns / 2 else { return nil }
-        // Hair cut off by the top of the frame can't be measured.
-        if tops.filter({ $0 < 0.01 }).count > tops.count / 3 { return nil }
-        let fh = Double(fb.height)
-        let height = (Double(fb.minY) - Stats2.mean(tops)) / fh
-        var deviations: [Double] = []
-        for i in tops.indices {
-            let window = tops[max(0, i - 3)...min(tops.count - 1, i + 3)]
-            deviations.append(abs(tops[i] - Stats2.mean(Array(window))))
-        }
-        return (height, Stats2.mean(deviations) / fh)
-    }
 
     static func topLeft(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height) }
     static func area(_ r: CGRect) -> CGFloat { r.width * r.height }
