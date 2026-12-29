@@ -10,7 +10,7 @@
 
 **Scores are relative to your own baseline, not to other people.** Absolute "skin redness" depends on lighting, camera and skin tone, so it would be unfair and noisy. The baseline is the 35th percentile (on the better side) of up to 45 recent good-light days, not the median, so a slow slip over weeks doesn't drag the baseline down with it. Posture angles (shoulder tilt, head tilt) use fixed targets because level is level.
 
-**No overall looks score.** Agreed with Abs: three category scores (skin, grooming, posture) plus one practical tip. Tips never comment on face shape, features, weight or build; a unit test checks the tip text for that.
+**No overall looks score.** Three category scores (skin, grooming, posture) plus one practical tip. Tips never comment on face shape, features, weight or build; a unit test checks the tip text for that.
 
 **Low light softens skin readings** (half weight) and those days don't feed the baseline, so a dim evening photo doesn't read as bad skin.
 
@@ -22,4 +22,4 @@
 
 **Release for a Mac app:** no TestFlight. `release.sh` builds and signs (Apple Development certificate if present, else ad-hoc), tags `v<version>-build<N>`, attaches the zip to a GitHub release in the private repo, and `--install` puts it in /Applications.
 
-**Builds and tests run in GitHub Actions (Abs, Dec 29).** `.github/workflows/ci.yml` runs on a macOS runner for every PR and push to main: unit tests, the Vision self-test, preview images and the app build, with the previews and the zipped app as downloadable artifacts. No Mac session needed for routine builds. macOS minutes on a private repo count 10x against the free monthly allowance, so the workflow cancels superseded runs and caches the SwiftPM build.
+**Builds and tests run in GitHub Actions (Dec 29).** `.github/workflows/ci.yml` runs on a macOS runner for every PR and push to main: unit tests, the Vision self-test, preview images and the app build, with the previews and the zipped app as downloadable artifacts. No Mac session needed for routine builds. The repo is public so the macOS runners are free; the workflow still cancels superseded runs and caches the SwiftPM build.
