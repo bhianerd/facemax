@@ -21,3 +21,5 @@
 **Testing without a person:** Vision can't be unit-tested with synthetic faces, so `facemax-cli selftest` takes a real public-domain portrait and applies controlled edits (redder, darker lower face, tilted, dimmer) and checks that each reading moves the right way, then runs the full score path. Core scoring has plain unit tests with simulated histories.
 
 **Release for a Mac app:** no TestFlight. `release.sh` builds and signs (Apple Development certificate if present, else ad-hoc), tags `v<version>-build<N>`, attaches the zip to a GitHub release in the private repo, and `--install` puts it in /Applications.
+
+**Builds and tests run in GitHub Actions (Abs, Dec 29).** `.github/workflows/ci.yml` runs on a macOS runner for every PR and push to main: unit tests, the Vision self-test, preview images and the app build, with the previews and the zipped app as downloadable artifacts. No Mac session needed for routine builds. macOS minutes on a private repo count 10x against the free monthly allowance, so the workflow cancels superseded runs and caches the SwiftPM build.
