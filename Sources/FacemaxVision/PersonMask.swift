@@ -76,10 +76,11 @@ struct PersonMask {
         let xL = Double(fb.minX) - 0.55 * fw, xR = Double(fb.maxX) + 0.55 * fw
         guard xL > 0.02, xR < 0.98 else { return nil }
         func shoulderTop(_ x: Double) -> Double? {
-            // Already inside the outline at chin height (a raised shoulder, a hand, long hair):
-            // there's no shoulder edge to find below it.
-            if (-2...2).contains(where: { isPerson(x + Double($0) * 0.015 * fw, Double(fb.maxY)) }) { return nil }
-            let samples = (-2...2).compactMap { topOfPerson(x: x + Double($0) * 0.015 * fw, from: Double(fb.maxY), to: 1) }
+            // Scan down from eye level, where the sides of the frame should be background. A column
+            // that is already inside the outline there (long hair, a hand) has no shoulder edge to find.
+            let start = Double(fb.midY)
+            let columns = (-2...2).map { x + Double($0) * 0.015 * fw }.filter { !isPerson($0, start) }
+            let samples = columns.compactMap { topOfPerson(x: $0, from: start, to: 1) }
             guard samples.count >= 3, let maxV = samples.max(), maxV < 0.995 else { return nil }
             return Stats2.mean(samples)
         }
