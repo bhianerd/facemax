@@ -1,0 +1,113 @@
+import XCTest
+@testable import FacemaxCore
+
+final class ScoringTests: XCTestCase {
+    func testSteadyHistoryScoresNearUsual() {
+        let records = Simulation.history(days: 40)
+        let reports = records.suffix(20).compactMap(\.report)
+        for category in Category.allCases {
+            let avg = reports.compactMap { $0.score(category) }.map(Double.init).reduce(0, +) / Double(reports.count)
+            XCTAssert((78...96).contains(avg), "\(category) averaged \(avg)")
+        }
+        XCTAssertTrue(reports.allSatisfy { $0.slipping.isEmpty || $0.slipping.count <= 1 })
+    }
+
+    func testFirstDaysAreLearning() {
+        let records = Simulation.history(days: 3)
+        XCTAssertTrue(records.allSatisfy { $0.report?.isLearning == true })
+        XCTAssertEqual(records.last?.report?.baselineDays, 2)
+    }
+
+    func testOvergrownBeardLowersGroomingAndGetsTip() {
+        var records = Simulation.history(days: 30)
+        var today = records.last!.measurement
+        records.removeLast()
+        today[.beardDensity] = 0.20 + 0.12 // well past usual
+        let report = Scorer.report(day: "2027-02-01", today: today, previous: records)
+        XCTAssertLessThan(report.score(.grooming)!, 80)
+        XCTAssertEqual(report.tip.metric, .beardDensity)
+        XCTAssertTrue(report.tip.text.lowercased().contains("trim") || report.tip.text.lowercased().contains("shave"))
+    }
+
+    func testSlowSlipIsNoticedDespiteBaseline() {
+        // Beard and hair grow out over the last 12 days of 50.
+        let records = Simulation.history(days: 50, driftStart: 38, drift: [.beardDensity: 0.14, .hairHeight: 0.10])
+        let last = records.last!.report!
+        XCTAssertTrue(last.slipping.contains { $0.category == .grooming }, "\(last.slipping)")
+        XCTAssertFalse(last.slipping.contains { $0.category == .posture })
+        let early = records[30].report!.score(.grooming)!
+        XCTAssertLessThan(last.score(.grooming)!, early)
+    }
+
+    func testPostureUsesAbsoluteTilt() {
+        let records = Simulation.history(days: 20)
+        var today = records.last!.measurement
+        today[.shoulderTilt] = 12
+        let report = Scorer.report(day: "2027-02-01", today: today, previous: Array(records.dropLast()))
+        XCTAssertLessThan(report.score(.posture)!, 80)
+        XCTAssertEqual(report.tip.category, .posture)
+    }
+
+    func testLowLightSoftensSkin() {
+        let records = Simulation.history(days: 30)
+        var bright = records.last!.measurement
+        bright[.redness] = 12 + 4
+        var dim = bright
+        dim.brightness = 0.15
+        let prev = Array(records.dropLast())
+        let b = Scorer.report(day: "d", today: bright, previous: prev)
+        let d = Scorer.report(day: "d", today: dim, previous: prev)
+        XCTAssertTrue(d.lowLight)
+        XCTAssertGreaterThan(d.score(.skin)!, b.score(.skin)!)
+    }
+
+    func testBetterThanUsualNeverExceeds100() {
+        XCTAssertEqual(Scorer.metricScore(-10), 100)
+        XCTAssertEqual(Scorer.metricScore(10), 40)
+        XCTAssertEqual(Scorer.metricScore(0), 88)
+    }
+
+    func testMissingShouldersLeavesPostureUnscoredButKeepsHeadRoll() {
+        let records = Simulation.history(days: 10)
+        var today = records.last!.measurement
+        today[.shoulderTilt] = nil
+        today[.neckRatio] = nil
+        today[.faceToShoulder] = nil
+        let report = Scorer.report(day: "d", today: today, previous: Array(records.dropLast()))
+        XCTAssertNotNil(report.score(.posture)) // head roll alone
+        today[.headRoll] = nil
+        let none = Scorer.report(day: "d", today: today, previous: Array(records.dropLast()))
+        XCTAssertNil(none.score(.posture))
+    }
+
+    func testStoreRoundTripAndRetakeReplacesDay() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let sim = Simulation.history(days: 3)
+        for r in sim { try store.addDay(r.day, capturedAt: r.capturedAt, measurement: r.measurement) }
+        try store.addDay(sim[2].day, capturedAt: Date(), measurement: sim[0].measurement)
+        let loaded = store.load()
+        XCTAssertEqual(loaded.map(\.day), sim.map(\.day))
+        XCTAssertEqual(loaded[2].measurement, sim[0].measurement)
+        try store.delete(day: sim[1].day)
+        XCTAssertEqual(store.load().count, 2)
+    }
+
+    func testTrendsRolling() {
+        let records = Simulation.history(days: 20)
+        let rolling = Trends.rolling(records)
+        XCTAssertEqual(rolling.filter { $0.category == .skin }.count, 20)
+        XCTAssertNil(Trends.weekOverWeek(Array(records.prefix(5)), category: .skin))
+        XCTAssertNotNil(Trends.weekOverWeek(records, category: .skin))
+    }
+
+    func testTipsNeverMentionLooksJudgments() {
+        let banned = ["ugly", "attractive", "jaw shape", "face shape", "weight", "fat", "bone"]
+        let all = TipLibrary.tips.values.flatMap { $0 } + Array(TipLibrary.slipTips.values)
+            + Category.allCases.map(TipLibrary.categorySlipText)
+        for text in all {
+            for word in banned { XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)") }
+        }
+        XCTAssertEqual(Set(TipLibrary.tips.keys), Set(Metric.allCases))
+    }
+}

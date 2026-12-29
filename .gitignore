@@ -1,0 +1,6 @@
+.build/
+dist/
+.swiftpm/
+*.xcodeproj
+Tests/FacemaxVisionTests/Fixtures/portrait.jpg
+.DS_Store

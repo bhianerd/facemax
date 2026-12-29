@@ -1,0 +1,86 @@
+import AppKit
+import SwiftUI
+import FacemaxCore
+
+public struct ScoreRing: View {
+    var category: Category
+    var score: Int?
+    public init(category: Category, score: Int?) {
+        self.category = category
+        self.score = score
+    }
+
+    var color: Color {
+        guard let score else { return .secondary }
+        switch score {
+        case 85...: return .green
+        case 72..<85: return .yellow
+        default: return .orange
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 6)
+                Circle()
+                    .trim(from: 0, to: CGFloat(score ?? 0) / 100)
+                    .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text(score.map(String.init) ?? "–").font(.system(.title3, design: .rounded).weight(.semibold))
+            }
+            .frame(width: 56, height: 56)
+            Label(category.title, systemImage: category.symbol).font(.caption).labelStyle(.titleAndIcon)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// One day's check: three scores, one tip, and any "letting things go" notes.
+public struct ReportCard: View {
+    var record: DayRecord?
+    var image: NSImage?
+    var showDate: Bool
+
+    public init(record: DayRecord?, image: NSImage? = nil, showDate: Bool = false) {
+        self.record = record
+        self.image = image
+        self.showDate = showDate
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let record, let report = record.report {
+                HStack(alignment: .top, spacing: 12) {
+                    if let image {
+                        Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                            .frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        if showDate {
+                            Text(record.capturedAt.formatted(date: .abbreviated, time: .omitted))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        HStack { ForEach(Category.allCases) { ScoreRing(category: $0, score: report.score($0)) } }
+                    }
+                }
+                Text(report.tip.text).fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(report.slipping.enumerated()), id: \.offset) { _, note in
+                    Label(note.text, systemImage: "arrow.down.right")
+                        .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                if report.isLearning {
+                    Text("Learning your usual: day \(report.baselineDays + 1) of \(Baseline.minimumDays). Scores settle after that.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if report.lowLight {
+                    Text("Dim light today, so skin readings count for less.").font(.caption).foregroundStyle(.secondary)
+                }
+                if report.score(.posture) == nil {
+                    Text("Shoulders weren't in frame, so posture wasn't scored.").font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("No photo yet today.").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
