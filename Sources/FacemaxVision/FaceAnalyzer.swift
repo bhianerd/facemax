@@ -22,6 +22,8 @@ public struct Analysis: Sendable {
     public var faceBox: CGRect
     public var shouldersFound: Bool
     public var hairFound: Bool
+    /// Diagnostic outline of the shoulder columns, for the self-test log.
+    public var shoulderProfile: String = ""
 }
 
 /// Measures one shoulders-up photo with Apple Vision, entirely on this Mac.
@@ -131,7 +133,9 @@ public enum FaceAnalyzer {
         // every day keeps the readings comparable with your baseline.
         var shouldersFound = false
         var hairFound = false
+        var profile = ""
         if let mask = PersonMask(image: image) {
+            profile = mask.shoulderProfile(faceBox: fb)
             let noseY = Double(center(nose).y)
             if let s = mask.shoulders(faceBox: fb, noseY: noseY, imageSize: size) {
                 shouldersFound = true
@@ -146,7 +150,7 @@ public enum FaceAnalyzer {
             }
         }
 
-        return Analysis(measurement: m, faceBox: fb, shouldersFound: shouldersFound, hairFound: hairFound)
+        return Analysis(measurement: m, faceBox: fb, shouldersFound: shouldersFound, hairFound: hairFound, shoulderProfile: profile)
     }
 
     public static func analyze(url: URL) throws -> Analysis {

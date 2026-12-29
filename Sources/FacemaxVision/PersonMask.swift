@@ -104,4 +104,13 @@ struct PersonMask {
         let neckRatio = ((yL + yR) / 2 - noseY) * H / widthPx
         return (tilt, neckRatio, fw * W / widthPx)
     }
+
+    /// For the self-test log: the outline down each shoulder column, one character per 2% of height.
+    func shoulderProfile(faceBox fb: CGRect) -> String {
+        let fw = Double(fb.width)
+        let xs = [Double(fb.minX) - 0.55 * fw, Double(fb.maxX) + 0.55 * fw]
+        return xs.map { x in
+            stride(from: 0.0, through: 1.0, by: 0.02).map { y in isPerson(x, y) ? "#" : "." }.joined()
+        }.joined(separator: " | ") + String(format: " (face rows %.2f-%.2f, x %.2f/%.2f)", Double(fb.minY), Double(fb.maxY), xs[0], xs[1])
+    }
 }

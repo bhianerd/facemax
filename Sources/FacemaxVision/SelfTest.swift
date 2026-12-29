@@ -26,7 +26,7 @@ public enum SelfTest {
               [Metric.redness, .texture, .spotFraction, .underEyeShadow, .beardDensity, .cheekStubble, .browGap]
                 .allSatisfy { b[$0] != nil },
               Metric.allCases.map { "\($0.rawValue)=\(fmt(b[$0]))" }.joined(separator: " "))
-        check("shoulders found", base.shouldersFound, "tilt \(fmt(b[.shoulderTilt])), neck \(fmt(b[.neckRatio]))")
+        check("shoulders found", base.shouldersFound, "tilt \(fmt(b[.shoulderTilt])), neck \(fmt(b[.neckRatio])); outline \(base.shoulderProfile)")
         check("hair outline found", base.hairFound, "height \(fmt(b[.hairHeight])), roughness \(fmt(b[.hairRoughness]))")
 
         if let img = ImageVariants.redder(image), let m = try? FaceAnalyzer.analyze(img).measurement {
