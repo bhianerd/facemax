@@ -59,7 +59,7 @@ public struct CaptureView: View {
             if let result {
                 ReportCard(record: result, image: model.image(for: result))
                 HStack {
-                    Button("Retake") { result = nil; resetHold(); Task { await camera.start() } }
+                    Button("Retake") { self.result = nil; resetHold(); Task { await camera.start() } }
                     Spacer()
                     Button("Done") { onDone() }.keyboardShortcut(.defaultAction)
                 }
