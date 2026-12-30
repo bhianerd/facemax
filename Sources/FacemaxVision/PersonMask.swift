@@ -10,6 +10,14 @@ struct PersonMask {
     private let width: Int
     private let height: Int
 
+    /// A mask from raw bytes (row 0 = top, >127 = person), for tests.
+    init(bytes: [UInt8], width: Int, height: Int) {
+        precondition(bytes.count == width * height)
+        self.bytes = bytes
+        self.width = width
+        self.height = height
+    }
+
     init?(image: CGImage) {
         let request = VNGeneratePersonSegmentationRequest()
         request.qualityLevel = .accurate
