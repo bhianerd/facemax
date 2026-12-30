@@ -45,8 +45,8 @@ final class ShoulderMaskTests: XCTestCase {
 
     func testHeadForwardChangesNeckRatio() throws {
         // Shoulders higher relative to the nose (head dropped forward) gives a shorter visible neck.
-        let upright = try XCTUnwrap(measure(mask(left: 0.58, right: 0.58)).neckRatio)
-        let forward = try XCTUnwrap(measure(mask(left: 0.50, right: 0.50)).neckRatio)
+        let upright = try XCTUnwrap(measure(mask(left: 0.58, right: 0.58))?.neckRatio)
+        let forward = try XCTUnwrap(measure(mask(left: 0.50, right: 0.50))?.neckRatio)
         XCTAssertLessThan(forward, upright)
     }
 
