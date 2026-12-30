@@ -52,3 +52,11 @@ jobs:
           name: Facemax-app
           path: dist/*.zip
           retention-days: 14
+
+  scripts-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts parse
+        run: for f in scripts/*.sh; do bash -n "$f"; done
