@@ -36,9 +36,10 @@ case "analyze":
 case "selftest":
     guard args.count >= 2, let image = ImageFiles.load(URL(fileURLWithPath: args[1])) else { fail("selftest needs a photo") }
     let checks = SelfTest.run(image: image)
-    for c in checks { print("\(c.passed ? "PASS" : "FAIL")  \(c.name)  [\(c.detail)]") }
-    let failed = checks.filter { !$0.passed }.count
-    print(failed == 0 ? "All \(checks.count) checks passed." : "\(failed) of \(checks.count) checks failed.")
+    for c in checks { print("\(c.passed ? "PASS" : (c.required ? "FAIL" : "INFO"))  \(c.name)  [\(c.detail)]") }
+    let required = checks.filter(\.required)
+    let failed = required.filter { !$0.passed }.count
+    print(failed == 0 ? "All \(required.count) required checks passed." : "\(failed) of \(required.count) required checks failed.")
     exit(failed == 0 ? 0 : 1)
 
 case "simulate":

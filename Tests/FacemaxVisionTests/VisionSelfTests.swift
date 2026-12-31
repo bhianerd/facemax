@@ -19,7 +19,7 @@ final class VisionSelfTests: XCTestCase {
         // The stock portrait's hair and shoulders depend on its framing and background (it has a flag
         // beside the shoulder that segments as part of the person), so those two are informational here.
         // Shoulder geometry is tested exactly with drawn outlines in ShoulderMaskTests.
-        for c in checks where c.name != "hair outline found" && c.name != "shoulders found" {
+        for c in checks where c.required {
             XCTAssertTrue(c.passed, "\(c.name): \(c.detail)")
         }
     }

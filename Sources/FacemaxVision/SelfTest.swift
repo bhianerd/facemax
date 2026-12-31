@@ -9,11 +9,16 @@ public enum SelfTest {
         public var name: String
         public var passed: Bool
         public var detail: String
+        /// Hair and shoulders depend on the test photo's framing and background, so they're reported
+        /// but don't fail the run. Shoulder geometry has its own exact tests on drawn outlines.
+        public var required: Bool = true
     }
 
     public static func run(image: CGImage) -> [Check] {
         var checks: [Check] = []
-        func check(_ name: String, _ ok: Bool, _ detail: String) { checks.append(Check(name: name, passed: ok, detail: detail)) }
+        func check(_ name: String, _ ok: Bool, _ detail: String, required: Bool = true) {
+            checks.append(Check(name: name, passed: ok, detail: detail, required: required))
+        }
         func fmt(_ v: Double?) -> String { v.map { String(format: "%.4f", $0) } ?? "nil" }
 
         guard let base = try? FaceAnalyzer.analyze(image) else {
@@ -26,8 +31,8 @@ public enum SelfTest {
               [Metric.redness, .texture, .spotFraction, .underEyeShadow, .beardDensity, .cheekStubble, .browGap]
                 .allSatisfy { b[$0] != nil },
               Metric.allCases.map { "\($0.rawValue)=\(fmt(b[$0]))" }.joined(separator: " "))
-        check("shoulders found", base.shouldersFound, "tilt \(fmt(b[.shoulderTilt])), neck \(fmt(b[.neckRatio])); outline \(base.shoulderProfile)")
-        check("hair outline found", base.hairFound, "height \(fmt(b[.hairHeight])), roughness \(fmt(b[.hairRoughness]))")
+        check("shoulders found", base.shouldersFound, "tilt \(fmt(b[.shoulderTilt])), neck \(fmt(b[.neckRatio])); outline \(base.shoulderProfile)", required: false)
+        check("hair outline found", base.hairFound, "height \(fmt(b[.hairHeight])), roughness \(fmt(b[.hairRoughness]))", required: false)
 
         if let img = ImageVariants.redder(image), let m = try? FaceAnalyzer.analyze(img).measurement {
             check("redder photo raises redness", (m[.redness] ?? 0) > (b[.redness] ?? 0) + 1,
