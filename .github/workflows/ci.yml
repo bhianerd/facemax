@@ -13,8 +13,9 @@ concurrency:
 
 jobs:
   build-and-test:
-    # Intel macOS runners: the arm64 pool had long capacity queues (Dec 29-30).
-    runs-on: macos-15-intel
+    # Apple silicon, like the Mac the app runs on. Intel runners can't render the SwiftUI preview
+    # images (no Metal device in the VM), and the Dec 30 queue was a GitHub-wide outage.
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
