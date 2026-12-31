@@ -58,20 +58,32 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
     private var waitingForFirstFrame = true
     /// Which camera run the stored frame belongs to. Frames only count for the run that's current.
     private var run = 0
+    /// Frames presented before this time came from an earlier run and are dropped.
+    private var runStart = CMTime.positiveInfinity
 
     /// Forgets the last frame and starts counting frames for `run`. Called on the camera queue,
     /// after the previous run has stopped, so a late frame from before can't be kept.
-    func reset(run: Int) {
+    /// `since` is the session clock's time when this run began; anything presented earlier is
+    /// from before and never counts, however late its callback arrives.
+    func reset(run: Int, since: CMTime = .positiveInfinity) {
         lock.lock()
         latest = nil
         waitingForFirstFrame = true
         self.run = run
+        runStart = since
         lock.unlock()
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let presented = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         lock.lock()
+        // Only frames presented after the current run began count. A frame without a valid
+        // timestamp can't prove that, so it's dropped too.
+        guard presented.isValid, CMTimeCompare(presented, runStart) >= 0 else {
+            lock.unlock()
+            return
+        }
         latest = buffer
         let first = waitingForFirstFrame
         waitingForFirstFrame = false
@@ -149,7 +161,8 @@ public final class CameraController: ObservableObject {
         // Same serial queue as the frame callbacks and any pending stop: the reset happens after
         // the old run has stopped and before the new one starts.
         queue.async {
-            sink.reset(run: run)
+            let clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
+            sink.reset(run: run, since: CMClockGetTime(clock))
             session.startRunning()
         }
         isRunning = true

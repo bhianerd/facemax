@@ -54,14 +54,8 @@ public final class AppModel: ObservableObject {
                 let analysis = try FaceAnalyzer.analyze(image)
                 // Each capture gets its own file; the store removes the replaced photo only after the
                 // new record is saved, and a failed save removes only the new file.
-                let file = Store.newPhotoFile(day: day, at: date)
-                let url = store.photoURL(named: file)
-                try ImageFiles.writeJPEG(image, to: url)
-                do {
-                    return try store.addDay(day, capturedAt: date, measurement: analysis.measurement, photoFile: file)
-                } catch {
-                    try? FileManager.default.removeItem(at: url)
-                    throw error
+                return try store.addCapture(day, capturedAt: date, measurement: analysis.measurement) { url in
+                    try ImageFiles.writeJPEG(image, to: url)
                 }
             }.value
             lastError = nil

@@ -58,6 +58,22 @@ public final class Store: @unchecked Sendable {
         return record
     }
 
+    /// Saves a new capture: writes its photo under a fresh name, then its record. If the record
+    /// can't be saved, only the new photo is removed, so the day's earlier photo and record stay.
+    @discardableResult
+    public func addCapture(_ day: String, capturedAt: Date, measurement: FaceReading,
+                           writePhoto: (URL) throws -> Void) throws -> DayRecord {
+        let file = Store.newPhotoFile(day: day, at: capturedAt)
+        let url = photoURL(named: file)
+        try writePhoto(url)
+        do {
+            return try addDay(day, capturedAt: capturedAt, measurement: measurement, photoFile: file)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+    }
+
     /// Removes the photo first, then the record, so a photo that can't be deleted keeps its record
     /// and the delete can be tried again.
     public func delete(day: String) throws {

@@ -166,6 +166,31 @@ final class ScoringTests: XCTestCase {
         XCTAssertEqual(left, [saved.photoFile])
     }
 
+    func testFailedRetakeKeepsTheEarlierPhotoAndRecord() throws {
+        try XCTSkipIf(getuid() == 0, "root can write to any folder")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let sim = Simulation.history(days: 2)
+        let first = try store.addCapture("2027-01-01", capturedAt: Date(), measurement: sim[0].measurement) { url in
+            try Data("one".utf8).write(to: url)
+        }
+        // The history stays readable but can't be rewritten, so the second save fails.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        var newPhoto: URL?
+        XCTAssertThrowsError(try store.addCapture("2027-01-01", capturedAt: Date(), measurement: sim[1].measurement) { url in
+            newPhoto = url
+            try Data("two".utf8).write(to: url)
+        })
+        let saved = try XCTUnwrap(try store.load().first { $0.day == "2027-01-01" })
+        XCTAssertEqual(saved.photoFile, first.photoFile)
+        XCTAssertEqual(saved.measurement, sim[0].measurement)
+        XCTAssertEqual(try Data(contentsOf: store.photoURL(for: saved)), Data("one".utf8))
+        let leftover = try XCTUnwrap(newPhoto)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.photosDir.path), [first.photoFile])
+    }
+
     func testHistoryInAFolderThatCantBeReadThrows() throws {
         try XCTSkipIf(getuid() == 0, "root can read any folder")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
