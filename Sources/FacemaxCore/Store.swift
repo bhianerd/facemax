@@ -25,9 +25,10 @@ public final class Store: @unchecked Sendable {
     public func photoURL(for record: DayRecord) -> URL { photosDir.appendingPathComponent(record.photoFile) }
     public func photoURL(named file: String) -> URL { photosDir.appendingPathComponent(file) }
 
-    /// A fresh file name for a new photo, so a retake never overwrites the photo its record still points to.
+    /// A fresh file name for every capture, so a retake never overwrites the photo its record still
+    /// points to, even when two captures land in the same millisecond.
     public static func newPhotoFile(day: String, at date: Date = Date()) -> String {
-        "\(day)-\(Int(date.timeIntervalSince1970 * 1000)).jpg"
+        "\(day)-\(Int(date.timeIntervalSince1970 * 1000))-\(UUID().uuidString.lowercased()).jpg"
     }
 
     /// All records, oldest first. Empty only when there's no history yet; a history that can't be
@@ -77,8 +78,14 @@ public final class Store: @unchecked Sendable {
     // MARK: - Unlocked helpers (callers hold `lock`)
 
     private func unlockedLoad() throws -> [DayRecord] {
-        guard FileManager.default.fileExists(atPath: recordsURL.path) else { return [] }
-        let data = try Data(contentsOf: recordsURL)
+        // Read directly: only "no such file" means there's no history yet. Any other failure
+        // (including a folder we can't look into) throws, so nothing saves over the real file.
+        let data: Data
+        do {
+            data = try Data(contentsOf: recordsURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return []
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode([DayRecord].self, from: data).sorted { $0.day < $1.day }

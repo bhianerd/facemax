@@ -122,6 +122,48 @@ final class ScoringTests: XCTestCase {
         XCTAssertEqual(try store.load().count, 20)
     }
 
+    func testPhotoFilesAreUniqueEvenInTheSameMillisecond() {
+        let now = Date()
+        let names = Set((0..<200).map { _ in Store.newPhotoFile(day: "2027-01-01", at: now) })
+        XCTAssertEqual(names.count, 200)
+    }
+
+    func testSameDayCapturesInTheSameMillisecondKeepPhotoAndRecordInStep() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let sim = Simulation.history(days: 2)
+        let now = Date()
+        let first = Store.newPhotoFile(day: "2027-01-01", at: now)
+        let second = Store.newPhotoFile(day: "2027-01-01", at: now)
+        XCTAssertNotEqual(first, second)
+        try Data("one".utf8).write(to: store.photoURL(named: first))
+        try store.addDay("2027-01-01", capturedAt: now, measurement: sim[0].measurement, photoFile: first)
+        try Data("two".utf8).write(to: store.photoURL(named: second))
+        let record = try store.addDay("2027-01-01", capturedAt: now, measurement: sim[1].measurement, photoFile: second)
+        let saved = try XCTUnwrap(try store.load().first { $0.day == "2027-01-01" })
+        XCTAssertEqual(saved.photoFile, second)
+        XCTAssertEqual(saved.measurement, record.measurement)
+        XCTAssertEqual(try Data(contentsOf: store.photoURL(for: saved)), Data("two".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.photoURL(named: first).path))
+    }
+
+    func testHistoryInAFolderThatCantBeReadThrows() throws {
+        try XCTSkipIf(getuid() == 0, "root can read any folder")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let m = Simulation.history(days: 1)[0].measurement
+        try store.addDay("2027-01-01", capturedAt: Date(), measurement: m, photoFile: "a.jpg")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        XCTAssertThrowsError(try store.load())
+        XCTAssertThrowsError(try store.addDay("2027-01-02", capturedAt: Date(), measurement: m, photoFile: "b.jpg"))
+    }
+
+    func testNoHistoryYetLoadsEmpty() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertEqual(try Store(root: dir).load().count, 0)
+    }
+
     func testWeekOverWeekUsesCalendarWeeks() {
         let records = Simulation.history(days: 14)
         // A gap: next photo three weeks later. Last week has no photos, so there's nothing to compare.

@@ -53,14 +53,19 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
     private var latest: CVPixelBuffer?
     private var lastCheck = Date.distantPast
     var onFit: (@Sendable (Fit) -> Void)?
-    var onFirstFrame: (@Sendable () -> Void)?
+    /// Called with the run number once the first frame of that run arrives.
+    var onFirstFrame: (@Sendable (Int) -> Void)?
     private var waitingForFirstFrame = true
+    /// Which camera run the stored frame belongs to. Frames only count for the run that's current.
+    private var run = 0
 
-    /// Forgets the last frame, so a restarted camera can't hand back a photo from before.
-    func reset() {
+    /// Forgets the last frame and starts counting frames for `run`. Called on the camera queue,
+    /// after the previous run has stopped, so a late frame from before can't be kept.
+    func reset(run: Int) {
         lock.lock()
         latest = nil
         waitingForFirstFrame = true
+        self.run = run
         lock.unlock()
     }
 
@@ -70,8 +75,9 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
         latest = buffer
         let first = waitingForFirstFrame
         waitingForFirstFrame = false
+        let run = self.run
         lock.unlock()
-        if first { onFirstFrame?() }
+        if first { onFirstFrame?(run) }
         let now = Date()
         guard now.timeIntervalSince(lastCheck) > 0.25 else { return }
         lastCheck = now
@@ -86,9 +92,10 @@ final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @
         onFit?(Fit.evaluate(box))
     }
 
-    func snapshot() -> CVPixelBuffer? {
+    /// The newest frame, only if it belongs to `run`.
+    func snapshot(run: Int) -> CVPixelBuffer? {
         lock.lock(); defer { lock.unlock() }
-        return latest
+        return self.run == run ? latest : nil
     }
 }
 
@@ -107,13 +114,18 @@ public final class CameraController: ObservableObject {
     private let sink = FrameSink()
     private let ciContext = CIContext()
     private var configured = false
+    /// Bumped on every start and stop. Callbacks from an older run are ignored.
+    private var run = 0
 
     public init() {
         sink.onFit = { @Sendable [weak self] fit in
             Task { @MainActor in self?.fit = fit }
         }
-        sink.onFirstFrame = { @Sendable [weak self] in
-            Task { @MainActor in self?.hasFrame = true }
+        sink.onFirstFrame = { @Sendable [weak self] run in
+            Task { @MainActor in
+                guard let self, self.isRunning, self.run == run else { return }
+                self.hasFrame = true
+            }
         }
     }
 
@@ -130,24 +142,33 @@ public final class CameraController: ObservableObject {
             guard configure() else { noCamera = true; return }
             configured = true
         }
-        sink.reset()
+        run += 1
+        let run = self.run, sink = self.sink, session = self.session
         hasFrame = false
         fit = .noFace
-        let session = self.session
-        queue.async { session.startRunning() }
+        // Same serial queue as the frame callbacks and any pending stop: the reset happens after
+        // the old run has stopped and before the new one starts.
+        queue.async {
+            sink.reset(run: run)
+            session.startRunning()
+        }
         isRunning = true
     }
 
     public func stop() {
-        let session = self.session
-        queue.async { session.stopRunning() }
+        run += 1
+        let run = self.run, sink = self.sink, session = self.session
+        queue.async {
+            session.stopRunning()
+            sink.reset(run: run)
+        }
         isRunning = false
         hasFrame = false
     }
 
     /// The current frame, mirrored to match what you see on screen.
     public func capture() -> CGImage? {
-        guard isRunning, hasFrame, let buffer = sink.snapshot() else { return nil }
+        guard isRunning, hasFrame, let buffer = sink.snapshot(run: run) else { return nil }
         let image = CIImage(cvPixelBuffer: buffer).oriented(.upMirrored)
         return ciContext.createCGImage(image, from: image.extent)
     }
