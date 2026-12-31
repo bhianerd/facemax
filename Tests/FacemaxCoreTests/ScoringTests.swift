@@ -147,6 +147,25 @@ final class ScoringTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.photoURL(named: first).path))
     }
 
+    func testOverlappingSameDayCapturesKeepPhotoAndRecordInStep() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(root: dir)
+        let sim = Simulation.history(days: 12)
+        let now = Date()
+        DispatchQueue.concurrentPerform(iterations: sim.count) { i in
+            let file = Store.newPhotoFile(day: "2027-01-01", at: now)
+            try? Data("\(i)".utf8).write(to: store.photoURL(named: file))
+            _ = try? store.addDay("2027-01-01", capturedAt: now, measurement: sim[i].measurement, photoFile: file)
+        }
+        let records = try store.load()
+        XCTAssertEqual(records.count, 1)
+        let saved = try XCTUnwrap(records.first)
+        let which = try XCTUnwrap(Int(String(decoding: try Data(contentsOf: store.photoURL(for: saved)), as: UTF8.self)))
+        XCTAssertEqual(saved.measurement, sim[which].measurement)
+        let left = try FileManager.default.contentsOfDirectory(atPath: store.photosDir.path)
+        XCTAssertEqual(left, [saved.photoFile])
+    }
+
     func testHistoryInAFolderThatCantBeReadThrows() throws {
         try XCTSkipIf(getuid() == 0, "root can read any folder")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
