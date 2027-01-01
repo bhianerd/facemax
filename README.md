@@ -27,4 +27,6 @@ Everything runs on your Mac with Apple Vision. Photos and scores live in `~/Libr
 - `scripts/build-app.sh` builds and signs `dist/Facemax.app`.
 - `scripts/release.sh [--minor|--patch] [PRs...] [--install]` merges, tests, bumps the version, updates the changelog, builds, tags and attaches the zip to a GitHub release. `--install` copies it to /Applications.
 
-Requires macOS 14 and Xcode 15 or newer.
+Every PR and push to main is built and tested on a GitHub Actions macOS runner; the previews and the zipped app are attached to each run.
+
+Requires macOS 14 and Xcode 16 or newer.

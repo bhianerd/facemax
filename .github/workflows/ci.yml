@@ -1,0 +1,63 @@
+name: Build and test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push cancels the older run on the same branch, so minutes aren't spent twice.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # Apple silicon, like the Mac the app runs on. Intel runners can't render the SwiftUI preview
+    # images (no Metal device in the VM), and the Dec 30 queue was a GitHub-wide outage.
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          swift --version
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', 'Tests/**') }}
+          restore-keys: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+
+      - name: Tests, Vision self-test and preview images
+        run: ./scripts/test.sh
+
+      - name: Build the app
+        run: ./scripts/build-app.sh
+
+      - name: Upload previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: docs/previews/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Facemax-app
+          path: dist/*.zip
+          retention-days: 14
+
+  scripts-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts parse
+        run: for f in scripts/*.sh; do bash -n "$f"; done
