@@ -329,6 +329,23 @@ final class ScoringTests: XCTestCase {
         let ref = FaceShapeReference.from(history: history)
         XCTAssertEqual(ref.usablePhotos, 6)
         XCTAssertEqual(ref.kind, .oval)
+        // Six photos: the middle two are averaged.
+        XCTAssertEqual(ref.averages[.lengthToWidth] ?? 0, 1.4045, accuracy: 1e-9)
+    }
+
+    func testFaceShapeSummaryAgreesWithTheLengthSentence() {
+        let lengths = stride(from: 1.0, through: 1.9, by: 0.01)
+        let jaws = stride(from: 0.6, through: 1.1, by: 0.01)
+        for l in lengths {
+            let sentence = FaceProportion.lengthToWidth.describe(l)
+            for j in jaws {
+                let summary = FaceShapeKind.classify(lengthToWidth: l, jawToCheek: j).summary
+                if summary.hasPrefix("A shorter face") { XCTAssertTrue(sentence.contains("shorter face"), "\(l) \(j)") }
+                if summary.hasPrefix("A medium-length") { XCTAssertTrue(sentence.contains("medium length"), "\(l) \(j)") }
+                if summary.hasPrefix("A longer face") { XCTAssertTrue(sentence.contains("longer face"), "\(l) \(j)") }
+                if summary.hasPrefix("A shorter or medium") { XCTAssertFalse(sentence.contains("longer face"), "\(l) \(j)") }
+            }
+        }
     }
 
     func testFaceShapeWordingHasNoScoresOrIdeals() {

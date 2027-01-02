@@ -61,7 +61,7 @@ public enum FaceShapeKind: String, Sendable, CaseIterable {
         switch self {
         case .oval: return "A medium-length face, with the jaw a bit narrower than the cheeks."
         case .round: return "A shorter face, with a softer, narrower jaw."
-        case .square: return "A shorter face, with the jaw close to the width of the cheeks."
+        case .square: return "A shorter or medium-length face, with the jaw close to the width of the cheeks."
         case .oblong: return "A longer face, with the jaw close to the width of the cheeks or a little narrower."
         case .tapered: return "Widest at the cheeks, narrowing toward the chin."
         }
@@ -133,9 +133,9 @@ public struct FaceShapeReference: Equatable, Sendable {
         let photos = history.map(\.measurement).filter(usable).suffix(30)
         var averages: [FaceProportion: Double] = [:]
         for p in FaceProportion.allCases {
-            let values = photos.compactMap { $0.proportions?[p.rawValue] }.sorted()
+            let values = photos.compactMap { $0.proportions?[p.rawValue] }
             guard !values.isEmpty else { continue }
-            averages[p] = values[values.count / 2] // median: one odd photo doesn't move it
+            averages[p] = Stats.median(values) // one odd photo doesn't move it
         }
         var kind: FaceShapeKind?
         if photos.count >= photosNeeded, let l = averages[.lengthToWidth], let j = averages[.jawToCheek] {
