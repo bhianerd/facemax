@@ -81,6 +81,37 @@ case "render-previews":
         save(ReportCard(record: slipping.last, image: photo), "report-slipping", width: 380)
         save(ReportCard(record: learning.last, image: photo), "report-learning", width: 380)
         save(TrendsView(records: slipping).frame(height: 320), "trends", width: 620)
+        // Whole screens, drawn by AppKit so buttons, toggles and pickers look as they do in the app.
+        @MainActor func snapshot<V: View>(_ view: V, _ name: String) {
+            _ = NSApplication.shared
+            let hosting = NSHostingView(rootView: view)
+            hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
+            let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .aqua)
+            window.contentView = hosting
+            hosting.layoutSubtreeIfNeeded()
+            guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { fail("couldn't draw \(name)") }
+            hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            guard let image = rep.cgImage else { fail("couldn't draw \(name)") }
+            do { try ImageFiles.writePNG(image, to: out.appendingPathComponent("\(name).png")) } catch { fail("\(error)") }
+            print("wrote \(name).png")
+        }
+        let preview: AnyView = photo.map { AnyView(Image(nsImage: $0).resizable().aspectRatio(contentMode: .fill)) }
+            ?? AnyView(Color.gray)
+        snapshot(CaptureCameraLayout(stage: CameraStage(preview: preview, good: true, countdown: 2),
+                                     instruction: "Hold still", tone: .good, autoSnap: true, canTake: true,
+                                     onNotNow: {}, onTake: {}), "screen-camera")
+        snapshot(CaptureResultLayout(record: steady.last!, image: photo, onRetake: {}, onDone: {}), "screen-result")
+        let demoStore = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        for r in steady { _ = try? demoStore.addDay(r.day, capturedAt: r.capturedAt, measurement: r.measurement, photoFile: r.photoFile) }
+        if let photo, let cg = photo.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            // Every sample day gets the portrait, so whichever day the menu shows has its thumbnail.
+            for r in steady { try? ImageFiles.writeJPEG(cg, to: demoStore.photoURL(named: r.photoFile)) }
+        }
+        let demo = AppModel(store: demoStore)
+        snapshot(MenuContent(model: demo, onCapture: {}, onProgress: {}, onSettings: {}), "screen-menu")
+        snapshot(SettingsView(model: demo), "screen-settings")
+        snapshot(WelcomeView(onStart: {}, onLater: {}), "screen-welcome")
         if let photo {
             let overlay = ZStack {
                 Image(nsImage: photo).resizable().aspectRatio(contentMode: .fill)

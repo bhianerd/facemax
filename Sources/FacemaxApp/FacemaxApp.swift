@@ -11,7 +11,8 @@ struct FacemaxApp: App {
         MenuBarExtra {
             MenuContent(model: delegate.model,
                         onCapture: { delegate.windows.showCapture() },
-                        onProgress: { delegate.windows.showProgress() })
+                        onProgress: { delegate.windows.showProgress() },
+                        onSettings: { delegate.windows.showSettings() })
         } label: {
             MenuIcon(model: delegate.model)
         }
@@ -41,58 +42,95 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: SettingsKey.onboarded) {
+            if model.records.isEmpty {
+                // First open: explain auto-snap and the reminder before the camera ever comes up.
+                windows.showWelcome()
+            } else {
+                defaults.set(true, forKey: SettingsKey.onboarded)
+            }
+        }
         let scheduler = Scheduler(model: model) { [weak self] in self?.windows.showCapture() }
         scheduler.start()
         self.scheduler = scheduler
     }
 }
 
-/// Opens the camera and progress windows. Menu bar apps have no main window, so these are plain NSWindows.
+/// Opens the app's windows. Menu bar apps have no main window, so these are plain NSWindows.
 @MainActor
 final class WindowManager {
     let model: AppModel
-    private var captureWindow: NSWindow?
-    private var progressWindow: NSWindow?
+    private var windows: [String: NSWindow] = [:]
     private var closeObservers: [NSObjectProtocol] = []
 
     init(model: AppModel) { self.model = model }
 
     func showCapture() {
-        if let window = captureWindow, window.isVisible {
-            bringToFront(window)
-            return
+        show("capture", title: "Today's photo", resizable: false) { [weak self] in
+            CaptureView(model: self?.model ?? AppModel()) {
+                // Close after the button's action finishes, since closing removes the view.
+                Task { @MainActor in self?.windows["capture"]?.close() }
+            }
         }
-        let view = CaptureView(model: model) { [weak self] in
-            // Close after the button's action finishes, since closing removes the view.
-            Task { @MainActor in self?.captureWindow?.close() }
-        }
-        let window = makeWindow(title: "Today's photo", content: view)
-        captureWindow = window
-        bringToFront(window)
     }
 
     func showProgress() {
-        if let window = progressWindow, window.isVisible {
+        show("progress", title: "Facemax progress", resizable: true) { [weak self] in
+            ProgressRoot(model: self?.model ?? AppModel())
+        }
+    }
+
+    func showSettings() {
+        show("settings", title: "Facemax settings", resizable: false) { [weak self] in
+            SettingsView(model: self?.model ?? AppModel())
+        }
+    }
+
+    func showWelcome() {
+        // "Later" and closing the window count as a reminder just shown, so the usual one-hour
+        // cooldown applies and the camera doesn't open minutes after the setup was dismissed.
+        let dismissed = {
+            UserDefaults.standard.set(true, forKey: SettingsKey.onboarded)
+            UserDefaults.standard.set(Date(), forKey: SettingsKey.lastPrompt)
+        }
+        var finished = false
+        let finish: (Bool) -> Void = { [weak self] takePhoto in
+            finished = true
+            if takePhoto { UserDefaults.standard.set(true, forKey: SettingsKey.onboarded) } else { dismissed() }
+            Task { @MainActor in
+                self?.windows["welcome"]?.close()
+                if takePhoto { self?.showCapture() }
+            }
+        }
+        show("welcome", title: "Welcome to Facemax", resizable: false,
+             onClose: { if !finished { dismissed() } }) {
+            WelcomeView(onStart: { finish(true) }, onLater: { finish(false) })
+        }
+    }
+
+    private func show<Content: View>(_ key: String, title: String, resizable: Bool,
+                                     onClose: (() -> Void)? = nil, content: () -> Content) {
+        if let window = windows[key], window.isVisible {
             bringToFront(window)
             return
         }
-        let window = makeWindow(title: "Facemax progress", content: ProgressRoot(model: model))
-        progressWindow = window
-        bringToFront(window)
-    }
-
-    private func makeWindow<Content: View>(title: String, content: Content) -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        let hosting = NSHostingController(rootView: content())
+        let window = NSWindow(contentViewController: hosting)
         window.title = title
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.styleMask = resizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
+        // Open at the size the content asks for. The camera window's size is fixed in CaptureLayout.
+        window.setContentSize(hosting.view.fittingSize)
         window.center()
         // Closing removes the SwiftUI view, which turns the camera off.
         closeObservers.append(NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main) { note in
                 (note.object as? NSWindow)?.contentViewController = nil
+                onClose?()
             })
-        return window
+        windows[key] = window
+        bringToFront(window)
     }
 
     private func bringToFront(_ window: NSWindow) {
@@ -140,7 +178,8 @@ final class Scheduler {
 
     func check(_ trigger: CaptureTrigger) {
         let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: SettingsKey.enabled) else { return }
+        // Never before the first-open setup, so the camera doesn't appear unexplained.
+        guard defaults.bool(forKey: SettingsKey.onboarded), defaults.bool(forKey: SettingsKey.enabled) else { return }
         model.reload()
         let mode = CaptureMode(rawValue: defaults.string(forKey: SettingsKey.mode) ?? "") ?? .atTime
         let now = Date()

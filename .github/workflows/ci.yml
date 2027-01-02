@@ -38,6 +38,18 @@ jobs:
       - name: Build the app
         run: ./scripts/build-app.sh
 
+      # The same images as text in the log, so a review session that can't download artifacts can still look.
+      - name: Print previews into the log
+        if: always()
+        run: |
+          for f in docs/previews/screen-*.png docs/previews/report-*.png; do
+            [ -f "$f" ] || continue
+            echo "PREVIEW-BEGIN $(basename "$f")"
+            base64 -i "$f" | tr -d '\n'
+            echo
+            echo "PREVIEW-END"
+          done
+
       - name: Upload previews
         if: always()
         uses: actions/upload-artifact@v4
