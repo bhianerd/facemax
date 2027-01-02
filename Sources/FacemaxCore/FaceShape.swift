@@ -28,8 +28,8 @@ public enum FaceProportion: String, CaseIterable, Codable, Sendable {
     public func describe(_ v: Double) -> String {
         switch self {
         case .lengthToWidth:
-            return String(format: "%.2f. ", v) + (v > 1.55 ? "Your face is noticeably longer than it is wide." :
-                v < 1.3 ? "Your face is about as wide as it is long." : "Your face is a little longer than it is wide.")
+            return String(format: "%.2f: estimated face length for every 1 of cheek width. ", v) + (v > 1.55 ? "Noticeably longer than wide." :
+                v < 1.3 ? "Length and width are close, so the outline reads square or round." : "Clearly longer than wide.")
         case .jawToCheek:
             return String(format: "%.2f. ", v) + (v > 0.9 ? "Your jaw is about as wide as your cheeks." :
                 v < 0.78 ? "Your face narrows toward the chin." : "Your jaw is a little narrower than your cheeks.")
@@ -60,8 +60,8 @@ public enum FaceShapeKind: String, Sendable, CaseIterable {
     public var summary: String {
         switch self {
         case .oval: return "A little longer than wide, with the jaw a bit narrower than the cheeks."
-        case .round: return "About as wide as long, with a softer, narrower jaw."
-        case .square: return "About as wide as long, with the jaw close to the width of the cheeks."
+        case .round: return "Length close to width, with a softer, narrower jaw."
+        case .square: return "Length close to width, with the jaw close to the width of the cheeks."
         case .oblong: return "Longer than wide, with fairly even width from cheeks to jaw."
         case .tapered: return "Widest at the cheeks, narrowing toward the chin."
         }

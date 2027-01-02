@@ -53,7 +53,7 @@ final class FaceProportionTests: XCTestCase {
         XCTAssertLessThan(lw, 1.3)
         XCTAssertGreaterThan(ll, 1.55)
         XCTAssertEqual(FaceShapeKind.classify(lengthToWidth: ll, jawToCheek: 0.8), .oval)
-        XCTAssertTrue(FaceProportion.lengthToWidth.describe(lw).contains("about as wide as it is long"))
-        XCTAssertTrue(FaceProportion.lengthToWidth.describe(ll).contains("noticeably longer"))
+        XCTAssertTrue(FaceProportion.lengthToWidth.describe(lw).contains("Length and width are close"))
+        XCTAssertTrue(FaceProportion.lengthToWidth.describe(ll).contains("Noticeably longer"))
     }
 }
