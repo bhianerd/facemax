@@ -96,8 +96,12 @@ case "render-previews":
             do { try ImageFiles.writePNG(image, to: out.appendingPathComponent("\(name).png")) } catch { fail("\(error)") }
             print("wrote \(name).png")
         }
-        let preview: AnyView = photo.map { AnyView(Image(nsImage: $0).resizable().aspectRatio(contentMode: .fill)) }
-            ?? AnyView(Color.gray)
+        // The test portrait is tall, so show its top (the face), like the webcam framing.
+        let preview: AnyView = photo.map {
+            AnyView(Image(nsImage: $0).resizable().aspectRatio(contentMode: .fill)
+                .frame(width: CaptureLayout.previewSize.width, height: CaptureLayout.previewSize.height, alignment: .top)
+                .clipped())
+        } ?? AnyView(Color.gray)
         snapshot(CaptureCameraLayout(stage: CameraStage(preview: preview, good: true, countdown: 2),
                                      instruction: "Hold still", tone: .good, autoSnap: true, canTake: true,
                                      onNotNow: {}, onTake: {}), "screen-camera")
