@@ -29,7 +29,7 @@ public enum FaceProportion: String, CaseIterable, Codable, Sendable {
         switch self {
         case .lengthToWidth:
             return String(format: "%.2f: estimated face length for every 1 of cheek width. ", v) + (v > 1.55 ? "Over 1.55 counts as a longer face." :
-                v < 1.3 ? "Under 1.3 counts as a shorter face, which reads square or round." : "Between 1.3 and 1.55 counts as medium length.")
+                v < 1.3 ? "Under 1.3 counts as a shorter face." : "Between 1.3 and 1.55 counts as medium length.")
         case .jawToCheek:
             return String(format: "%.2f. ", v) + (v > 0.9 ? "Your jaw is about as wide as your cheeks." :
                 v < 0.78 ? "Your face narrows toward the chin." : "Your jaw is a little narrower than your cheeks.")
