@@ -85,4 +85,42 @@ final class LayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(window.width, FullReportView.minSize.width - 1)
         XCTAssertGreaterThanOrEqual(window.height, FullReportView.minSize.height - 1)
     }
+
+    /// The report photo must never be stretched: the crop's shape in pixels has to match the view's shape.
+    func testReportPhotoCropKeepsTheTrueAspect() {
+        let face = Box(x: 0.4, y: 0.25, width: 0.2, height: 0.3)
+        let view = CGSize(width: 300, height: 380)
+        for image in [CGSize(width: 1280, height: 720), CGSize(width: 1366, height: 2048), CGSize(width: 1000, height: 1000)] {
+            for wide in [false, true] {
+                let c = MarkedPhoto.crop(faceBox: face, shoulders: [Point2(x: 0.2, y: 0.8), Point2(x: 0.8, y: 0.8)],
+                                         imageSize: image, viewSize: view, wide: wide)
+                let pixelAspect = (c.width * image.width) / (c.height * image.height)
+                XCTAssertEqual(pixelAspect, view.width / view.height, accuracy: 0.01, "\(image) wide=\(wide)")
+                XCTAssertGreaterThanOrEqual(c.minX, 0); XCTAssertGreaterThanOrEqual(c.minY, 0)
+                XCTAssertLessThanOrEqual(c.maxX, 1.0001); XCTAssertLessThanOrEqual(c.maxY, 1.0001)
+                XCTAssertLessThanOrEqual(c.minY, face.y, "face top in view")
+            }
+        }
+        // The posture crop reaches the shoulders.
+        let posture = MarkedPhoto.crop(faceBox: face, shoulders: [Point2(x: 0.2, y: 0.8), Point2(x: 0.8, y: 0.8)],
+                                       imageSize: CGSize(width: 1280, height: 720), viewSize: view, wide: true)
+        XCTAssertGreaterThanOrEqual(posture.maxY, 0.8)
+    }
+
+    /// Readings that share a patch still get their own number on the photo.
+    func testEveryNumberedReadingGetsItsOwnSpot() {
+        let cheek = Box(x: 0.3, y: 0.5, width: 0.1, height: 0.1)
+        var reading = FaceReading(quality: 0.8, brightness: 0.5)
+        reading.marks = FaceMarks(faceBox: Box(x: 0.3, y: 0.3, width: 0.4, height: 0.5),
+                                  regions: [Metric.redness.rawValue: [cheek], Metric.texture.rawValue: [cheek],
+                                            Metric.spotFraction.rawValue: [cheek],
+                                            Metric.underEyeShadow.rawValue: [Box(x: 0.4, y: 0.45, width: 0.05, height: 0.02)]])
+        let metrics: [Metric] = [.redness, .texture, .spotFraction, .underEyeShadow]
+        let anchors = MarkedPhoto.anchors(for: metrics, reading: reading)
+        XCTAssertEqual(anchors.count, 4)
+        let points = metrics.compactMap { anchors[$0] }
+        for i in points.indices { for j in points.indices where j > i {
+            XCTAssertFalse(abs(points[i].x - points[j].x) < 0.03 && abs(points[i].y - points[j].y) < 0.03)
+        } }
+    }
 }

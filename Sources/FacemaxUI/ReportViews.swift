@@ -82,21 +82,46 @@ public struct MarkedPhoto: View {
         self.numbered = numbered
     }
 
-    /// Crops to the head and shoulders so the marks are big enough to read.
-    var crop: CGRect {
-        guard let fb = reading.marks?.faceBox else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
-        let h = min(fb.height * 2.6, 1)
-        let w = min(h * 0.9 * 9 / 16, 1) // portrait crop of a 16:9 photo, in normalized units
+    /// The photo's size in pixels. A webcam frame is 16:9 when there's no photo to measure.
+    var imageSize: CGSize {
+        guard let rep = image?.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 else {
+            return image.map { $0.size } ?? CGSize(width: 16, height: 9)
+        }
+        return CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+    }
+
+    /// The part of the photo to show, in normalized coordinates. Its shape in pixels always matches the
+    /// view's shape, so the photo is never stretched; the face (and, for posture, the shoulders) stays in view.
+    public static func crop(faceBox fb: Box?, shoulders: [Point2]?, imageSize: CGSize, viewSize: CGSize,
+                            wide: Bool) -> CGRect {
+        let W = Double(max(imageSize.width, 1)), H = Double(max(imageSize.height, 1))
+        let aspect = Double(max(viewSize.width, 1) / max(viewSize.height, 1)) // width / height, in pixels
+        guard let fb else {
+            // Largest centered region of the view's shape.
+            var h = 1.0, w = aspect * H / W
+            if w > 1 { w = 1; h = W / (aspect * H) }
+            return CGRect(x: (1 - w) / 2, y: (1 - h) / 2, width: w, height: h)
+        }
+        // Height to show: head and neck, or down past the shoulders for posture.
+        var top = fb.y - fb.height * (wide ? 0.55 : 0.75)
+        var bottom = fb.y + fb.height * (wide ? 2.1 : 1.85)
+        if wide, let s = shoulders, s.count == 2 { bottom = max(bottom, max(s[0].y, s[1].y) + fb.height * 0.35) }
+        top = max(top, 0)
+        bottom = min(bottom, 1)
+        var h = bottom - top
+        var w = aspect * h * H / W
+        if w > 1 { w = 1; h = W / (aspect * H) }
         let cx = fb.x + fb.width / 2
-        let top = max(fb.y - fb.height * 0.75, 0)
         let x = min(max(cx - w / 2, 0), 1 - w)
-        return CGRect(x: x, y: min(top, 1 - h), width: w, height: h)
+        let y = min(max(top, 0), 1 - h)
+        return CGRect(x: x, y: y, width: w, height: h)
     }
 
     public var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let c = crop
+            let c = Self.crop(faceBox: reading.marks?.faceBox, shoulders: reading.marks?.shoulders,
+                              imageSize: imageSize, viewSize: size, wide: highlight == .posture)
             let map: (Double, Double) -> CGPoint = { x, y in
                 CGPoint(x: (x - c.minX) / c.width * size.width, y: (y - c.minY) / c.height * size.height)
             }
@@ -129,8 +154,9 @@ public struct MarkedPhoto: View {
                     Path { p in p.move(to: map(l.x, l.y)); p.addLine(to: map(r.x, r.y)) }
                         .stroke(Theme.action.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 }
+                let anchors = Self.anchors(for: numbered, reading: reading)
                 ForEach(Array(numbered.enumerated()), id: \.offset) { i, metric in
-                    if let p = anchor(metric) {
+                    if let p = anchors[metric] {
                         let pt = map(p.x, p.y)
                         Text("\(i + 1)").font(Theme.captionStrong).foregroundStyle(.white)
                             .frame(width: 20, height: 20)
@@ -142,15 +168,41 @@ public struct MarkedPhoto: View {
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
+            .overlay(alignment: .bottom) {
+                if highlight == .posture, reading.marks?.shoulders == nil {
+                    Text("Shoulders weren't found on this photo")
+                        .font(Theme.caption).foregroundStyle(.white)
+                        .padding(.vertical, 4).padding(.horizontal, 10)
+                        .background(Capsule().fill(.black.opacity(0.55)))
+                        .padding(Theme.sm)
+                }
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         // The one shadow in the design: the photo resting on the page.
         .shadow(color: .black.opacity(0.22), radius: 15, x: 3, y: 5)
     }
 
-    /// Where a reading's number sits on the photo.
-    func anchor(_ metric: Metric) -> Point2? {
-        if let b = reading.marks?.boxes(metric).first { return Point2(x: b.x, y: b.y) }
+    /// Where each reading's number sits on the photo. Readings that share a patch (redness and texture
+    /// both use the cheeks) get different patches where they can, and otherwise sit side by side, so no
+    /// number hides another.
+    public static func anchors(for metrics: [Metric], reading: FaceReading) -> [Metric: Point2] {
+        var out: [Metric: Point2] = [:]
+        var used: [Point2] = []
+        func free(_ p: Point2) -> Bool { !used.contains { abs($0.x - p.x) < 0.03 && abs($0.y - p.y) < 0.03 } }
+        for metric in metrics {
+            let candidates = (reading.marks?.boxes(metric) ?? []).map { Point2(x: $0.x, y: $0.y) }
+            var p = candidates.first(where: free) ?? candidates.first ?? fallbackAnchor(metric, reading: reading)
+            if var q = p {
+                while !free(q) { q.x += 0.035 }
+                p = q
+            }
+            if let p { out[metric] = p; used.append(p) }
+        }
+        return out
+    }
+
+    static func fallbackAnchor(_ metric: Metric, reading: FaceReading) -> Point2? {
         switch metric {
         case .headRoll:
             guard let l = reading.leftEye, let r = reading.rightEye else { return nil }
@@ -194,12 +246,8 @@ struct ReadingRow: View {
                 } else if detail.status.needsAttention, let caveat = detail.metric.caveat {
                     Label(caveat, systemImage: "info.circle").font(Theme.caption).foregroundStyle(Theme.muted)
                 }
-                if let action = detail.action {
-                    Text(action).font(Theme.body).foregroundStyle(Theme.ink)
-                        .padding(Theme.xs + 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.parchment, in: RoundedRectangle(cornerRadius: Theme.smallRadius))
-                        .fixedSize(horizontal: false, vertical: true)
+                if detail.action != nil {
+                    Label("In this week's plan", systemImage: "checklist").font(Theme.caption).foregroundStyle(Theme.action)
                 }
             }
         }
