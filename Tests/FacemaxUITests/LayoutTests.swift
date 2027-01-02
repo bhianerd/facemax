@@ -108,6 +108,16 @@ final class LayoutTests: XCTestCase {
                 XCTAssertLessThanOrEqual(c.minY, face.y, "face top in view")
             }
         }
+        // A portrait photo with the face off to one side: the left badge keeps its 10 pt radius in view.
+        let side = Box(x: 0.186, y: 0.2, width: 0.3, height: 0.2)
+        let pts = [Point2(x: 0.021, y: 0.55), Point2(x: 0.651, y: 0.55)]
+        let c = MarkedPhoto.crop(faceBox: side, shoulders: pts, imageSize: CGSize(width: 667, height: 1000),
+                                 viewSize: view, wide: true)
+        for p in pts {
+            let vx = (p.x - c.minX) / c.width * view.width, vy = (p.y - c.minY) / c.height * view.height
+            XCTAssertGreaterThanOrEqual(vx, 10); XCTAssertLessThanOrEqual(vx, view.width - 10)
+            XCTAssertGreaterThanOrEqual(vy, 10); XCTAssertLessThanOrEqual(vy, view.height - 10)
+        }
         // The posture crop reaches the shoulders.
         let posture = MarkedPhoto.crop(faceBox: face, shoulders: [Point2(x: 0.2, y: 0.8), Point2(x: 0.8, y: 0.8)],
                                        imageSize: CGSize(width: 1280, height: 720), viewSize: view, wide: true)

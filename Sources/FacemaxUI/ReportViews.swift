@@ -106,23 +106,33 @@ public struct MarkedPhoto: View {
         var top = fb.y - fb.height * (wide ? 0.55 : 0.75)
         var bottom = fb.y + fb.height * (wide ? 2.1 : 1.85)
         if wide, let s = shoulders, s.count == 2 {
-            // Both shoulder points, with room around each for its number badge.
-            let padX = fb.width * 0.3, padY = fb.height * 0.35
-            var x0 = min(fb.x, s[0].x, s[1].x) - padX, x1 = max(fb.x + fb.width, s[0].x, s[1].x) + padX
-            bottom = max(bottom, max(s[0].y, s[1].y) + padY)
-            top = max(top, 0)
-            var w = x1 - x0, h = bottom - top
-            // Grow the short side so the crop has the view's shape.
-            if aspect * h * H / W < w { h = w * W / (aspect * H) } else { w = aspect * h * H / W }
-            let cx = (x0 + x1) / 2, cy = (top + bottom) / 2
-            x0 = cx - w / 2
-            var y0 = cy - h / 2
-            if w <= 1 && h <= 1 {
-                x0 = min(max(x0, 0), 1 - w)
-                y0 = min(max(y0, 0), 1 - h)
+            // Both shoulder points, with room around each for its number badge (a 10 pt circle).
+            let viewW = Double(max(viewSize.width, 1)), viewH = Double(max(viewSize.height, 1))
+            let left = min(fb.x, s[0].x, s[1].x), right = max(fb.x + fb.width, s[0].x, s[1].x)
+            let low = max(s[0].y, s[1].y)
+            var padX = fb.width * 0.3, padY = fb.height * 0.35
+            var rect = CGRect.zero
+            for _ in 0..<3 {
+                let x0 = left - padX, x1 = right + padX
+                let t = max(top, 0), b = max(bottom, low + padY)
+                var w = x1 - x0, h = b - t
+                // Grow the short side so the crop has the view's shape.
+                if aspect * h * H / W < w { h = w * W / (aspect * H) } else { w = aspect * h * H / W }
+                var cx0 = (x0 + x1) / 2 - w / 2, cy0 = (t + b) / 2 - h / 2
+                if w <= 1 && h <= 1 {
+                    // Slide into the photo, but only as far as keeps the padded points in view.
+                    let sx = min(max(cx0, 0), 1 - w), sy = min(max(cy0, 0), 1 - h)
+                    if sx <= x0 && sx + w >= x1 { cx0 = sx }
+                    if sy <= t && sy + h >= b { cy0 = sy }
+                }
+                // Anything past the photo's edge shows the page color (letterboxed).
+                rect = CGRect(x: cx0, y: cy0, width: w, height: h)
+                // The badge needs 14 pt of margin in the view; widen the padding if the crop gives less.
+                let needX = 14 / viewW * w, needY = 14 / viewH * h
+                if padX >= needX && padY >= needY { break }
+                padX = max(padX, needX); padY = max(padY, needY)
             }
-            // Otherwise the crop reaches past the photo's edge, and the page color shows there (letterboxed).
-            return CGRect(x: x0, y: y0, width: w, height: h)
+            return rect
         }
         top = max(top, 0)
         bottom = min(bottom, 1)
