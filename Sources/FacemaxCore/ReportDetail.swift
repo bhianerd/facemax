@@ -119,19 +119,24 @@ public struct AreaDetail: Identifiable, Equatable, Sendable {
 /// Turns a day's record into the detailed, per-area report. Everything here is practical and kind:
 /// it describes readings against your own usual and never comments on features or build.
 public enum ReportDetail {
-    /// Steps worth keeping up when an area is at your usual.
-    static let habits: [ScoreCategory: [String]] = [
+    /// Steps worth keeping up when an area is at your usual. A habit tied to a reading is left out
+    /// when that reading already has a step today, so the plan never says the same thing twice.
+    static let habits: [ScoreCategory: [(metric: Metric?, text: String)]] = [
         .skin: [
-            "Wash with a gentle cleanser at night and moisturize right after, while skin is still damp.",
-            "Put on SPF each morning, even on days indoors near a window.",
+            (nil, "Wash with a gentle cleanser at night and moisturize right after, while skin is still damp."),
+            (nil, "Put on SPF each morning, even on days indoors near a window."),
+            (.underEyeShadow, "Aim for a steady bedtime; under-eye shadow tracks sleep more than anything else."),
         ],
         .grooming: [
-            "Trim the beard on the same day each week to hold your usual length.",
-            "Keep haircuts on a regular rhythm, about every four to six weeks.",
+            (.beardDensity, "Trim the beard on the same day each week to hold your usual length."),
+            (.hairHeight, "Keep haircuts on a regular rhythm, about every four to six weeks."),
+            (.cheekStubble, "Tidy the cheek line and between the brows once a week."),
+            (nil, "Take the photo after styling your hair, so hair readings compare like with like."),
         ],
         .posture: [
-            "Keep the top of the screen near eye level.",
-            "Once an hour, stand up and roll your shoulders back.",
+            (nil, "Keep the top of the screen near eye level."),
+            (nil, "Once an hour, stand up and roll your shoulders back."),
+            (nil, "Take the photo from the same seat each day, so posture readings stay comparable."),
         ],
     ]
 
@@ -210,7 +215,11 @@ public enum ReportDetail {
         for note in report.slipping where note.category == category && !steps.contains(note.text) && !covered.contains(note.text) {
             steps.append(note.text)
         }
-        for habit in habits[category] ?? [] where steps.count < 3 { steps.append(habit) }
+        let withSteps = Set(readings.filter { $0.action != nil }.map(\.metric))
+        for habit in habits[category] ?? [] where steps.count < 3 {
+            if let m = habit.metric, withSteps.contains(m) { continue }
+            steps.append(habit.text)
+        }
         return Array(steps.prefix(3))
     }
 
