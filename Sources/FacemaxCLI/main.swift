@@ -104,8 +104,9 @@ case "render-previews":
         snapshot(CaptureResultLayout(record: steady.last!, image: photo, onRetake: {}, onDone: {}), "screen-result")
         let demoStore = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         for r in steady { _ = try? demoStore.addDay(r.day, capturedAt: r.capturedAt, measurement: r.measurement, photoFile: r.photoFile) }
-        if let photo, let last = steady.last, let cg = photo.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            try? ImageFiles.writeJPEG(cg, to: demoStore.photoURL(named: last.photoFile))
+        if let photo, let cg = photo.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            // Every sample day gets the portrait, so whichever day the menu shows has its thumbnail.
+            for r in steady { try? ImageFiles.writeJPEG(cg, to: demoStore.photoURL(named: r.photoFile)) }
         }
         let demo = AppModel(store: demoStore)
         snapshot(MenuContent(model: demo, onCapture: {}, onProgress: {}, onSettings: {}), "screen-menu")
