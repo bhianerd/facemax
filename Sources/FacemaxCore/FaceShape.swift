@@ -28,7 +28,7 @@ public enum FaceProportion: String, CaseIterable, Codable, Sendable {
     public func describe(_ v: Double) -> String {
         switch self {
         case .lengthToWidth:
-            return String(format: "%.2f. ", v) + (v > 1.5 ? "Your face is noticeably longer than it is wide." :
+            return String(format: "%.2f. ", v) + (v > 1.55 ? "Your face is noticeably longer than it is wide." :
                 v < 1.3 ? "Your face is about as wide as it is long." : "Your face is a little longer than it is wide.")
         case .jawToCheek:
             return String(format: "%.2f. ", v) + (v > 0.9 ? "Your jaw is about as wide as your cheeks." :
