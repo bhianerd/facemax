@@ -103,7 +103,7 @@ public enum FaceShapeKind: String, Sendable, CaseIterable {
         if j < 0.78 { return .tapered }
         if l > 1.55 { return .oblong }
         if l < 1.3 { return j > 0.9 ? .square : .round }
-        return j > 0.92 ? .square : .oval
+        return j > 0.9 ? .square : .oval
     }
 }
 
