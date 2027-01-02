@@ -88,15 +88,23 @@ final class WindowManager {
     }
 
     func showWelcome() {
-        let finish: (Bool) -> Void = { [weak self] takePhoto in
+        // "Later" and closing the window count as a reminder just shown, so the usual one-hour
+        // cooldown applies and the camera doesn't open minutes after the setup was dismissed.
+        let dismissed = {
             UserDefaults.standard.set(true, forKey: SettingsKey.onboarded)
+            UserDefaults.standard.set(Date(), forKey: SettingsKey.lastPrompt)
+        }
+        var finished = false
+        let finish: (Bool) -> Void = { [weak self] takePhoto in
+            finished = true
+            if takePhoto { UserDefaults.standard.set(true, forKey: SettingsKey.onboarded) } else { dismissed() }
             Task { @MainActor in
                 self?.windows["welcome"]?.close()
                 if takePhoto { self?.showCapture() }
             }
         }
         show("welcome", title: "Welcome to Facemax", resizable: false,
-             onClose: { UserDefaults.standard.set(true, forKey: SettingsKey.onboarded) }) {
+             onClose: { if !finished { dismissed() } }) {
             WelcomeView(onStart: { finish(true) }, onLater: { finish(false) })
         }
     }

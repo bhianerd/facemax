@@ -198,7 +198,9 @@ public struct CaptureView: View {
     }
 
     public var body: some View {
-        Group {
+        // A ZStack, not a Group: the camera's start/stop handlers must belong to one stable container,
+        // not to whichever screen is showing, or showing the result could start the camera again.
+        ZStack {
             if let result {
                 CaptureResultLayout(record: result, image: model.image(for: result),
                                     onRetake: { self.result = nil; resetHold(); Task { await camera.start() } },
