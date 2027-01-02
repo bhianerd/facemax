@@ -62,7 +62,7 @@ public enum FaceShapeKind: String, Sendable, CaseIterable {
         case .oval: return "A medium-length face, with the jaw a bit narrower than the cheeks."
         case .round: return "A shorter face, with a softer, narrower jaw."
         case .square: return "A shorter face, with the jaw close to the width of the cheeks."
-        case .oblong: return "A longer face, with fairly even width from cheeks to jaw."
+        case .oblong: return "A longer face, with the jaw close to the width of the cheeks or a little narrower."
         case .tapered: return "Widest at the cheeks, narrowing toward the chin."
         }
     }
@@ -100,8 +100,8 @@ public enum FaceShapeKind: String, Sendable, CaseIterable {
 
     /// Descriptive buckets from the averaged proportions.
     public static func classify(lengthToWidth l: Double, jawToCheek j: Double) -> FaceShapeKind {
-        if l > 1.55 { return j > 0.85 ? .oblong : .oval }
         if j < 0.78 { return .tapered }
+        if l > 1.55 { return .oblong }
         if l < 1.3 { return j > 0.9 ? .square : .round }
         return j > 0.92 ? .square : .oval
     }
