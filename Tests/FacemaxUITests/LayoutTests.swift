@@ -65,4 +65,21 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(welcome.width, WelcomeView.width, accuracy: 1)
         XCTAssertGreaterThan(welcome.height, 350)
     }
+
+    func testReportPagesHaveRoomForEveryReading() {
+        let history = Simulation.history(days: 40, driftStart: 30, drift: [.beardDensity: 0.14])
+        let overview = openingSize(ReportScreen(record: history.last, history: history, image: nil)
+            .frame(width: FullReportView.minSize.width))
+        XCTAssertGreaterThan(overview.height, 400)
+        for category in ScoreCategory.allCases {
+            let size = openingSize(ReportScreen(record: history.last, history: history, image: nil, area: category)
+                .frame(width: FullReportView.minSize.width))
+            XCTAssertEqual(size.width, FullReportView.minSize.width, accuracy: 1)
+            XCTAssertGreaterThan(size.height, 500, "\(category) page")
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let window = openingSize(FullReportView(model: AppModel(store: Store(root: dir))))
+        XCTAssertGreaterThanOrEqual(window.width, FullReportView.minSize.width - 1)
+        XCTAssertGreaterThanOrEqual(window.height, FullReportView.minSize.height - 1)
+    }
 }

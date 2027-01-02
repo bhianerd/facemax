@@ -12,7 +12,8 @@ struct FacemaxApp: App {
             MenuContent(model: delegate.model,
                         onCapture: { delegate.windows.showCapture() },
                         onProgress: { delegate.windows.showProgress() },
-                        onSettings: { delegate.windows.showSettings() })
+                        onSettings: { delegate.windows.showSettings() },
+                        onReport: { delegate.windows.showReport() })
         } label: {
             MenuIcon(model: delegate.model)
         }
@@ -68,16 +69,28 @@ final class WindowManager {
 
     func showCapture() {
         show("capture", title: "Today's photo", resizable: false) { [weak self] in
-            CaptureView(model: self?.model ?? AppModel()) {
+            CaptureView(model: self?.model ?? AppModel(), onDone: {
                 // Close after the button's action finishes, since closing removes the view.
                 Task { @MainActor in self?.windows["capture"]?.close() }
-            }
+            }, onFullReport: { record in
+                Task { @MainActor in
+                    self?.windows["capture"]?.close()
+                    self?.showReport(day: record.day)
+                }
+            })
         }
     }
 
     func showProgress() {
         show("progress", title: "Facemax progress", resizable: true) { [weak self] in
             ProgressRoot(model: self?.model ?? AppModel())
+        }
+    }
+
+    func showReport(day: String? = nil) {
+        windows["report"]?.close()
+        show("report", title: "Facemax report", resizable: true) { [weak self] in
+            FullReportView(model: self?.model ?? AppModel(), day: day)
         }
     }
 

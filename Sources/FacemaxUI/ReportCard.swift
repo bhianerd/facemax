@@ -10,14 +10,7 @@ public struct ScoreRing: View {
         self.score = score
     }
 
-    var color: Color {
-        guard let score else { return .secondary }
-        switch score {
-        case 85...: return .green
-        case 72..<85: return .yellow
-        default: return .orange
-        }
-    }
+    var color: Color { Theme.color(score: score) }
 
     public var body: some View {
         VStack(spacing: 4) {

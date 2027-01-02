@@ -12,21 +12,23 @@ public struct MenuContent: View {
     var onCapture: () -> Void
     var onProgress: () -> Void
     var onSettings: () -> Void
+    var onReport: () -> Void
 
     public static let width: CGFloat = 380
 
     public init(model: AppModel, onCapture: @escaping () -> Void, onProgress: @escaping () -> Void,
-                onSettings: @escaping () -> Void) {
+                onSettings: @escaping () -> Void, onReport: @escaping () -> Void = {}) {
         self.model = model
         self.onCapture = onCapture
         self.onProgress = onProgress
         self.onSettings = onSettings
+        self.onReport = onReport
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Facemax").font(.headline)
+                Text("Facemax").headline(Theme.tagline)
                 Spacer()
                 Text(Date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(.caption).foregroundStyle(.secondary)
@@ -45,8 +47,7 @@ public struct MenuContent: View {
             Button(action: onCapture) {
                 Text(model.today == nil ? "Take today's photo" : "Retake today's photo").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(PillButtonStyle(large: true))
             .keyboardShortcut("t")
 
             if let error = model.lastError {
@@ -58,6 +59,7 @@ public struct MenuContent: View {
 
             Divider()
             HStack {
+                Button("Full report", action: onReport).disabled(model.latest?.report == nil)
                 Button("Progress", action: onProgress).disabled(model.records.isEmpty)
                 Button("Settings…", action: onSettings).keyboardShortcut(",")
                 Spacer()

@@ -108,6 +108,22 @@ case "render-previews":
         snapshot(MenuContent(model: demo, onCapture: {}, onProgress: {}, onSettings: {}), "screen-menu")
         snapshot(SettingsView(model: demo), "screen-settings")
         snapshot(WelcomeView(onStart: {}, onLater: {}), "screen-welcome")
+        // The detailed report, on the sample history with marks from the test portrait.
+        var reportHistory = slipping
+        if args.count >= 3, let analysis = try? FaceAnalyzer.analyze(url: URL(fileURLWithPath: args[2])),
+           var last = reportHistory.popLast() {
+            last.measurement.marks = analysis.measurement.marks
+            last.measurement.leftEye = analysis.measurement.leftEye
+            last.measurement.rightEye = analysis.measurement.rightEye
+            for m in [Metric.shoulderTilt, .headRoll] { last.measurement[m] = analysis.measurement[m] ?? last.measurement[m] }
+            reportHistory.append(last)
+        }
+        snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo)
+            .frame(width: FullReportView.minSize.width), "report-overview")
+        for category in ScoreCategory.allCases {
+            snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo, area: category)
+                .frame(width: FullReportView.minSize.width), "report-\(category.rawValue)")
+        }
         if let photo {
             let overlay = ZStack {
                 Image(nsImage: photo).resizable().aspectRatio(contentMode: .fill)

@@ -1,0 +1,441 @@
+import AppKit
+import SwiftUI
+import FacemaxCore
+
+/// A reading's position against your usual: the shaded band is your usual, the dot is today.
+public struct UsualGauge: View {
+    var deviation: Double?
+    var status: ReadingStatus
+    static let range: ClosedRange<Double> = -3...4
+    static let usualBand: ClosedRange<Double> = -0.8...0.8
+
+    public init(deviation: Double?, status: ReadingStatus) {
+        self.deviation = deviation
+        self.status = status
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let x: (Double) -> CGFloat = { v in
+                CGFloat((min(max(v, Self.range.lowerBound), Self.range.upperBound) - Self.range.lowerBound)
+                        / (Self.range.upperBound - Self.range.lowerBound)) * w
+            }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.track).frame(height: 6)
+                Capsule().fill(Theme.muted.opacity(0.25))
+                    .frame(width: x(Self.usualBand.upperBound) - x(Self.usualBand.lowerBound), height: 6)
+                    .offset(x: x(Self.usualBand.lowerBound))
+                if let deviation {
+                    Circle().fill(Theme.color(status))
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 2))
+                        .frame(width: 12, height: 12)
+                        .offset(x: x(deviation) - 6)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 14)
+        .accessibilityLabel(status.label)
+    }
+}
+
+/// The last two weeks of one reading, with your usual as the faint middle line.
+public struct Sparkline: View {
+    var values: [Double]
+    public init(values: [Double]) { self.values = values }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let y: (Double) -> CGFloat = { v in h - CGFloat((min(max(v, -3), 4) + 3) / 7) * h }
+            ZStack {
+                Path { p in p.move(to: CGPoint(x: 0, y: y(0))); p.addLine(to: CGPoint(x: w, y: y(0))) }
+                    .stroke(Theme.hairline, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                if values.count >= 2 {
+                    Path { p in
+                        for (i, v) in values.enumerated() {
+                            let pt = CGPoint(x: w * CGFloat(i) / CGFloat(values.count - 1), y: y(v))
+                            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                        }
+                    }
+                    .stroke(Theme.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                }
+            }
+        }
+        .frame(width: 84, height: 22)
+    }
+}
+
+/// The photo with the patches each reading measured drawn on it. Highlighted areas get numbered marks
+/// that match the reading list.
+public struct MarkedPhoto: View {
+    var image: NSImage?
+    var reading: FaceReading
+    var highlight: ScoreCategory?
+    var numbered: [Metric]
+
+    public init(image: NSImage?, reading: FaceReading, highlight: ScoreCategory? = nil, numbered: [Metric] = []) {
+        self.image = image
+        self.reading = reading
+        self.highlight = highlight
+        self.numbered = numbered
+    }
+
+    /// Crops to the head and shoulders so the marks are big enough to read.
+    var crop: CGRect {
+        guard let fb = reading.marks?.faceBox else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        let h = min(fb.height * 2.6, 1)
+        let w = min(h * 0.9 * 9 / 16, 1) // portrait crop of a 16:9 photo, in normalized units
+        let cx = fb.x + fb.width / 2
+        let top = max(fb.y - fb.height * 0.75, 0)
+        let x = min(max(cx - w / 2, 0), 1 - w)
+        return CGRect(x: x, y: min(top, 1 - h), width: w, height: h)
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let c = crop
+            let map: (Double, Double) -> CGPoint = { x, y in
+                CGPoint(x: (x - c.minX) / c.width * size.width, y: (y - c.minY) / c.height * size.height)
+            }
+            ZStack(alignment: .topLeading) {
+                if let image {
+                    Image(nsImage: image).resizable()
+                        .frame(width: size.width / c.width, height: size.height / c.height)
+                        .offset(x: -c.minX / c.width * size.width, y: -c.minY / c.height * size.height)
+                } else {
+                    Theme.parchment
+                }
+                if let marks = reading.marks {
+                    ForEach(Metric.allCases, id: \.self) { metric in
+                        let on = highlight == nil || metric.category == highlight
+                        ForEach(Array(marks.boxes(metric).enumerated()), id: \.offset) { _, b in
+                            let o = map(b.x, b.y), e = map(b.x + b.width, b.y + b.height)
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(on ? Theme.action : Color.white.opacity(0.45), lineWidth: on ? 1.5 : 1)
+                                .background(RoundedRectangle(cornerRadius: 4).fill(on ? Theme.action.opacity(0.12) : .clear))
+                                .frame(width: max(e.x - o.x, 2), height: max(e.y - o.y, 2))
+                                .offset(x: o.x, y: o.y)
+                        }
+                    }
+                    if let s = marks.shoulders, s.count == 2, highlight == nil || highlight == .posture {
+                        Path { p in p.move(to: map(s[0].x, s[0].y)); p.addLine(to: map(s[1].x, s[1].y)) }
+                            .stroke(Theme.action, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [6, 4]))
+                    }
+                }
+                if let l = reading.leftEye, let r = reading.rightEye, highlight == nil || highlight == .posture {
+                    Path { p in p.move(to: map(l.x, l.y)); p.addLine(to: map(r.x, r.y)) }
+                        .stroke(Theme.action.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+                ForEach(Array(numbered.enumerated()), id: \.offset) { i, metric in
+                    if let p = anchor(metric) {
+                        let pt = map(p.x, p.y)
+                        Text("\(i + 1)").font(Theme.captionStrong).foregroundStyle(.white)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(Theme.action))
+                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                            .offset(x: pt.x - 10, y: pt.y - 10)
+                    }
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        // The one shadow in the design: the photo resting on the page.
+        .shadow(color: .black.opacity(0.22), radius: 15, x: 3, y: 5)
+    }
+
+    /// Where a reading's number sits on the photo.
+    func anchor(_ metric: Metric) -> Point2? {
+        if let b = reading.marks?.boxes(metric).first { return Point2(x: b.x, y: b.y) }
+        switch metric {
+        case .headRoll:
+            guard let l = reading.leftEye, let r = reading.rightEye else { return nil }
+            return Point2(x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 - 0.02)
+        case .shoulderTilt, .neckRatio, .faceToShoulder:
+            guard let s = reading.marks?.shoulders, s.count == 2 else { return nil }
+            let mid = Point2(x: (s[0].x + s[1].x) / 2, y: (s[0].y + s[1].y) / 2)
+            let shift: Double = metric == .shoulderTilt ? 0 : (metric == .neckRatio ? -0.06 : 0.06)
+            return Point2(x: metric == .shoulderTilt ? s[0].x : mid.x + shift, y: mid.y)
+        default:
+            return nil
+        }
+    }
+}
+
+/// One reading: its number on the photo, where it sits against your usual, the trend, and what to do.
+struct ReadingRow: View {
+    var index: Int
+    var detail: ReadingDetail
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.sm) {
+            Text("\(index)").font(Theme.captionStrong).foregroundStyle(Theme.action)
+                .frame(width: 20, height: 20)
+                .overlay(Circle().stroke(Theme.action, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(detail.metric.title).font(Theme.tagline).foregroundStyle(Theme.ink)
+                    if let v = detail.valueText { Text(v).font(Theme.caption).foregroundStyle(Theme.muted) }
+                    Spacer()
+                    Text(detail.status.label).font(Theme.captionStrong).foregroundStyle(Theme.color(detail.status))
+                }
+                HStack(spacing: Theme.md) {
+                    UsualGauge(deviation: detail.deviation, status: detail.status)
+                    Sparkline(values: detail.trend)
+                }
+                Text(detail.metric.explanation).font(Theme.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let note = detail.note {
+                    Label(note, systemImage: "info.circle").font(Theme.caption).foregroundStyle(Theme.muted)
+                } else if detail.status.needsAttention, let caveat = detail.metric.caveat {
+                    Label(caveat, systemImage: "info.circle").font(Theme.caption).foregroundStyle(Theme.muted)
+                }
+                if let action = detail.action {
+                    Text(action).font(Theme.body).foregroundStyle(Theme.ink)
+                        .padding(Theme.xs + 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.parchment, in: RoundedRectangle(cornerRadius: Theme.smallRadius))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+/// A short list of steps for the week.
+struct PlanCard: View {
+    var title: String
+    var steps: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.sm) {
+            Text(title).headline(Theme.tagline)
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                HStack(alignment: .top, spacing: Theme.xs) {
+                    Text("\(i + 1).").font(Theme.body.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text(step).font(Theme.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .card(padding: Theme.md + 4)
+    }
+}
+
+struct CautionList: View {
+    var items: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(items, id: \.self) { item in
+                Label(item, systemImage: "info.circle").font(Theme.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// One area in full: the photo marked for this area, every reading, the plan, and what limits today's read.
+public struct AreaPage: View {
+    var area: AreaDetail
+    var record: DayRecord
+    var image: NSImage?
+
+    public init(area: AreaDetail, record: DayRecord, image: NSImage?) {
+        self.area = area
+        self.record = record
+        self.image = image
+    }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: Theme.lg) {
+            VStack(alignment: .leading, spacing: Theme.md) {
+                MarkedPhoto(image: image, reading: record.measurement, highlight: area.category,
+                            numbered: area.readings.map(\.metric))
+                    .frame(width: 300, height: 380)
+                PlanCard(title: "This week", steps: area.plan).frame(width: 300)
+            }
+            VStack(alignment: .leading, spacing: Theme.md) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.sm) {
+                    Label(area.category.title, systemImage: area.category.symbol).headline(Theme.display)
+                    Spacer()
+                    Text(area.score.map(String.init) ?? "–").font(Theme.number).foregroundStyle(Theme.color(score: area.score))
+                    Text("of 100").font(Theme.caption).foregroundStyle(Theme.muted)
+                }
+                Text(area.summary).font(Theme.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: Theme.md) {
+                    ForEach(Array(area.readings.enumerated()), id: \.offset) { i, r in
+                        if i > 0 { Divider().overlay(Theme.hairline) }
+                        ReadingRow(index: i + 1, detail: r)
+                    }
+                }
+                .card(padding: Theme.md + 4)
+                CautionList(items: area.cautions + [ReportDetail.cameraNote])
+            }
+        }
+    }
+}
+
+/// The first page: the whole photo marked, the three areas at a glance, and the plan.
+public struct OverviewPage: View {
+    var areas: [AreaDetail]
+    var record: DayRecord
+    var image: NSImage?
+    var onOpen: (ScoreCategory) -> Void
+
+    public init(areas: [AreaDetail], record: DayRecord, image: NSImage?, onOpen: @escaping (ScoreCategory) -> Void) {
+        self.areas = areas
+        self.record = record
+        self.image = image
+        self.onOpen = onOpen
+    }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: Theme.lg) {
+            MarkedPhoto(image: image, reading: record.measurement)
+                .frame(width: 300, height: 380)
+            VStack(alignment: .leading, spacing: Theme.md) {
+                if let tip = record.report?.tip.text {
+                    Text(tip).font(.system(size: 17)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(areas) { area in
+                    Button { onOpen(area.category) } label: {
+                        HStack(alignment: .center, spacing: Theme.md) {
+                            ScoreRing(category: area.category, score: area.score).frame(width: 74)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(area.summary).font(Theme.body).foregroundStyle(Theme.ink)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                let off = area.readings.filter { $0.status.needsAttention }.count
+                                let measured = area.readings.filter { $0.status != .notMeasured }.count
+                                Text("\(measured) of \(area.readings.count) readings measured" + (off > 0 ? ", \(off) above your usual" : ""))
+                                    .font(Theme.caption).foregroundStyle(Theme.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Theme.action)
+                        }
+                        .card(padding: Theme.md)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                CautionList(items: (areas.first?.cautions ?? []) + [ReportDetail.cameraNote])
+            }
+        }
+    }
+}
+
+enum ReportPage: Hashable {
+    case overview
+    case area(ScoreCategory)
+    var title: String {
+        switch self {
+        case .overview: return "Overview"
+        case .area(let c): return c.title
+        }
+    }
+}
+
+/// The full report window for one day.
+@MainActor
+public struct FullReportView: View {
+    @ObservedObject var model: AppModel
+    var day: String?
+    @State private var page: ReportPage = .overview
+
+    public static let minSize = CGSize(width: 980, height: 720)
+
+    public init(model: AppModel, day: String? = nil) {
+        self.model = model
+        self.day = day
+    }
+
+    var record: DayRecord? {
+        if let day { return model.records.first { $0.day == day } }
+        return model.records.last
+    }
+
+    public var body: some View {
+        ReportScreen(record: record, history: model.records, image: record.flatMap(model.image(for:)), page: $page)
+            .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+    }
+}
+
+/// The report's layout without the app model, so the preview renderer can draw it with sample data.
+public struct ReportScreen: View {
+    var record: DayRecord?
+    var history: [DayRecord]
+    var image: NSImage?
+    var scrolls = true
+    @Binding var page: ReportPage
+
+    /// For previews: one page, drawn at its full height without a scroll view.
+    public init(record: DayRecord?, history: [DayRecord], image: NSImage?, area: ScoreCategory? = nil) {
+        self.record = record
+        self.history = history
+        self.image = image
+        self.scrolls = false
+        self._page = .constant(area.map(ReportPage.area) ?? .overview)
+    }
+
+    init(record: DayRecord?, history: [DayRecord], image: NSImage?, page: Binding<ReportPage>) {
+        self.record = record
+        self.history = history
+        self.image = image
+        self._page = page
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your report").headline(Theme.display)
+                    if let record {
+                        Text(record.capturedAt.formatted(date: .complete, time: .shortened))
+                            .font(Theme.caption).foregroundStyle(Theme.muted)
+                    }
+                }
+                Spacer()
+                Picker("Page", selection: $page) {
+                    Text("Overview").tag(ReportPage.overview)
+                    ForEach(ScoreCategory.allCases) { Text($0.title).tag(ReportPage.area($0)) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 380)
+            }
+            .padding(.horizontal, Theme.xl)
+            .padding(.top, Theme.lg)
+            .padding(.bottom, Theme.md)
+
+            if scrolls {
+                ScrollView { pageContent }
+            } else {
+                pageContent
+            }
+        }
+        .background(Theme.parchment)
+    }
+
+    private var pageContent: some View {
+        Group {
+            if let record, record.report != nil {
+                let areas = ReportDetail.areas(for: record, history: history)
+                switch page {
+                case .overview:
+                    OverviewPage(areas: areas, record: record, image: image) { page = .area($0) }
+                case .area(let category):
+                    if let area = areas.first(where: { $0.category == category }) {
+                        AreaPage(area: area, record: record, image: image)
+                    }
+                }
+            } else {
+                Text("Take a photo to see your report.").font(Theme.body).foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: 300)
+            }
+        }
+        .padding(.horizontal, Theme.xl)
+        .padding(.bottom, Theme.xl)
+    }
+}
