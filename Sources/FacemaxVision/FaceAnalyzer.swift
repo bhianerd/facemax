@@ -163,11 +163,15 @@ public enum FaceAnalyzer {
                 hairFound = true
                 m[.hairHeight] = hair.height
                 m[.hairRoughness] = hair.roughness
-                let hairTop = max(Double(fb.minY) - hair.height * Double(fb.height), 0)
-                let hairBox = Box(x: Double(fb.minX) + 0.15 * Double(fb.width), y: hairTop,
-                                  width: 0.7 * Double(fb.width), height: Double(fb.minY) - hairTop)
-                marks.regions[Metric.hairHeight.rawValue] = [hairBox]
-                marks.regions[Metric.hairRoughness.rawValue] = [hairBox]
+                // Hair can end below the top of the face box (height < 0), so order the two edges.
+                let hairTop = min(max(Double(fb.minY) - hair.height * Double(fb.height), 0), 1)
+                let y0 = min(hairTop, Double(fb.minY)), y1 = max(hairTop, Double(fb.minY))
+                if y1 - y0 > 0.002 {
+                    let hairBox = Box(x: Double(fb.minX) + 0.15 * Double(fb.width), y: y0,
+                                      width: 0.7 * Double(fb.width), height: y1 - y0)
+                    marks.regions[Metric.hairHeight.rawValue] = [hairBox]
+                    marks.regions[Metric.hairRoughness.rawValue] = [hairBox]
+                }
             }
         }
 

@@ -58,7 +58,8 @@ public extension Metric {
 
 /// Where one reading sits against your usual today.
 public enum ReadingStatus: Equatable, Sendable {
-    case better, usual, above, wellAbove, notMeasured
+    /// `learning`: measured today, but there aren't enough earlier photos with this reading to compare yet.
+    case better, usual, above, wellAbove, learning, notMeasured
 
     public init(deviation d: Double?) {
         guard let d else { self = .notMeasured; return }
@@ -76,6 +77,7 @@ public enum ReadingStatus: Equatable, Sendable {
         case .usual: return "Your usual"
         case .above: return "Above your usual"
         case .wellAbove: return "Well above your usual"
+        case .learning: return "Learning your usual"
         case .notMeasured: return "Not measured"
         }
     }
@@ -97,6 +99,8 @@ public struct ReadingDetail: Identifiable, Equatable, Sendable {
     public var note: String?
     /// What to do about it, when it's above your usual.
     public var action: String?
+    /// True when the action made it into the week's plan (it holds three steps at most).
+    public var inPlan = false
 }
 
 public struct AreaDetail: Identifiable, Equatable, Sendable {
@@ -111,8 +115,9 @@ public struct AreaDetail: Identifiable, Equatable, Sendable {
     /// Things that make today's readings in this area less reliable.
     public var cautions: [String]
 
-    public var measuredCount: Int { readings.filter { $0.status != .notMeasured }.count }
-    /// True when fewer than half the readings could be measured, so the score rests on little.
+    /// Readings that count toward today's score: measured and compared with your usual.
+    public var measuredCount: Int { readings.filter { $0.deviation != nil }.count }
+    /// True when fewer than half the readings count toward the score, so it rests on little.
     public var isPartial: Bool { measuredCount * 2 < readings.count }
 }
 
@@ -144,12 +149,17 @@ public enum ReportDetail {
 
     public static func areas(for record: DayRecord, history: [DayRecord]) -> [AreaDetail] {
         guard let report = record.report else { return [] }
-        let recent = Array(history.filter { $0.day <= record.day }.suffix(14))
+        // The two weeks up to this day, by the calendar, not the last 14 photos.
+        let recent = history.filter { r in
+            guard let ago = DayKey.daysBetween(r.day, record.day) else { return false }
+            return (0...13).contains(ago)
+        }.sorted { $0.day < $1.day }
         return ScoreCategory.allCases.map { category in
             let metrics = Metric.allCases.filter { $0.category == category }
-            let readings = metrics.map { metric -> ReadingDetail in
+            var readings = metrics.map { metric -> ReadingDetail in
                 let d = report.deviation(metric)
-                let status = ReadingStatus(deviation: d)
+                var status = ReadingStatus(deviation: d)
+                if d == nil, record.measurement[metric] != nil { status = .learning }
                 let trend = recent.compactMap { $0.report?.deviation(metric) }
                 return ReadingDetail(metric: metric, deviation: d, status: status,
                                      valueText: valueText(metric, record.measurement),
@@ -157,10 +167,12 @@ public enum ReportDetail {
                                      note: note(metric, status: status, record: record, report: report),
                                      action: status.needsAttention ? TipLibrary.text(for: metric, day: record.day) : nil)
             }
+            let steps = plan(category, readings: readings, report: report, day: record.day)
+            for i in readings.indices { readings[i].inPlan = readings[i].action.map(steps.contains) ?? false }
             return AreaDetail(category: category, score: report.score(category),
                               summary: summary(category, readings: readings, report: report),
                               readings: readings,
-                              plan: plan(category, readings: readings, report: report, day: record.day),
+                              plan: steps,
                               cautions: cautions(category, report: report))
         }
     }
@@ -175,6 +187,7 @@ public enum ReportDetail {
     }
 
     static func note(_ metric: Metric, status: ReadingStatus, record: DayRecord, report: DailyReport) -> String? {
+        if status == .learning { return "Measured today. Still collecting earlier photos to compare it with." }
         if status == .notMeasured {
             switch metric.category {
             case .posture: return "Shoulders weren't fully in frame."
@@ -188,14 +201,18 @@ public enum ReportDetail {
     }
 
     static func summary(_ category: ScoreCategory, readings: [ReadingDetail], report: DailyReport) -> String {
-        let measured = readings.filter { $0.status != .notMeasured }
-        if measured.isEmpty { return "Nothing in this area could be measured on this photo." }
+        let measured = readings.filter { $0.deviation != nil }
+        if measured.isEmpty {
+            return readings.contains { $0.status == .learning }
+                ? "Measured today, but still learning your usual for these readings."
+                : "Nothing in this area could be measured on this photo."
+        }
         let off = measured.filter { $0.status.needsAttention }
         if report.isLearning {
             return "Still learning your usual, so these readings are a first look."
         }
         let partial = measured.count * 2 < readings.count
-            ? " Only \(measured.count) of \(readings.count) readings could be measured, so this score is partial." : ""
+            ? " Only \(measured.count) of \(readings.count) readings could be compared with your usual, so this score is partial." : ""
         if off.isEmpty {
             let better = measured.filter { $0.status == .better }
             return (better.isEmpty ? "Everything measured is at your usual." : "At your usual, with \(better.map { $0.metric.title.lowercased() }.joined(separator: " and ")) better than usual.") + partial

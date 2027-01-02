@@ -105,7 +105,25 @@ public struct MarkedPhoto: View {
         // Height to show: head and neck, or down past the shoulders for posture.
         var top = fb.y - fb.height * (wide ? 0.55 : 0.75)
         var bottom = fb.y + fb.height * (wide ? 2.1 : 1.85)
-        if wide, let s = shoulders, s.count == 2 { bottom = max(bottom, max(s[0].y, s[1].y) + fb.height * 0.35) }
+        if wide, let s = shoulders, s.count == 2 {
+            // Both shoulder points, with room around each for its number badge.
+            let padX = fb.width * 0.3, padY = fb.height * 0.35
+            var x0 = min(fb.x, s[0].x, s[1].x) - padX, x1 = max(fb.x + fb.width, s[0].x, s[1].x) + padX
+            bottom = max(bottom, max(s[0].y, s[1].y) + padY)
+            top = max(top, 0)
+            var w = x1 - x0, h = bottom - top
+            // Grow the short side so the crop has the view's shape.
+            if aspect * h * H / W < w { h = w * W / (aspect * H) } else { w = aspect * h * H / W }
+            let cx = (x0 + x1) / 2, cy = (top + bottom) / 2
+            x0 = cx - w / 2
+            var y0 = cy - h / 2
+            if w <= 1 && h <= 1 {
+                x0 = min(max(x0, 0), 1 - w)
+                y0 = min(max(y0, 0), 1 - h)
+            }
+            // Otherwise the crop reaches past the photo's edge, and the page color shows there (letterboxed).
+            return CGRect(x: x0, y: y0, width: w, height: h)
+        }
         top = max(top, 0)
         bottom = min(bottom, 1)
         var h = bottom - top
@@ -126,6 +144,7 @@ public struct MarkedPhoto: View {
                 CGPoint(x: (x - c.minX) / c.width * size.width, y: (y - c.minY) / c.height * size.height)
             }
             ZStack(alignment: .topLeading) {
+                Theme.parchment
                 if let image {
                     Image(nsImage: image).resizable()
                         .frame(width: size.width / c.width, height: size.height / c.height)
@@ -160,7 +179,7 @@ public struct MarkedPhoto: View {
                         let pt = map(p.x, p.y)
                         Text("\(i + 1)").font(Theme.captionStrong).foregroundStyle(.white)
                             .frame(width: 20, height: 20)
-                            .background(Circle().fill(Theme.action))
+                            .background(Circle().fill(Theme.actionFill))
                             .overlay(Circle().stroke(.white, lineWidth: 1.5))
                             .offset(x: pt.x - 10, y: pt.y - 10)
                     }
@@ -169,7 +188,7 @@ public struct MarkedPhoto: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
             .overlay(alignment: .bottom) {
-                if highlight == .posture, reading.marks?.shoulders == nil {
+                if highlight == .posture, let marks = reading.marks, marks.shoulders == nil {
                     Text("Shoulders weren't found on this photo")
                         .font(Theme.caption).foregroundStyle(.white)
                         .padding(.vertical, 4).padding(.horizontal, 10)
@@ -246,8 +265,11 @@ struct ReadingRow: View {
                 } else if detail.status.needsAttention, let caveat = detail.metric.caveat {
                     Label(caveat, systemImage: "info.circle").font(Theme.caption).foregroundStyle(Theme.muted)
                 }
-                if detail.action != nil {
+                if detail.inPlan {
                     Label("In this week's plan", systemImage: "checklist").font(Theme.caption).foregroundStyle(Theme.action)
+                } else if let action = detail.action {
+                    Label(action, systemImage: "checklist").font(Theme.caption).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -368,8 +390,7 @@ public struct OverviewPage: View {
                                 Text(area.summary).font(Theme.body).foregroundStyle(Theme.ink)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                                 let off = area.readings.filter { $0.status.needsAttention }.count
-                                let measured = area.readings.filter { $0.status != .notMeasured }.count
-                                Text("\(measured) of \(area.readings.count) readings measured" + (off > 0 ? ", \(off) above your usual" : ""))
+                                Text("\(area.measuredCount) of \(area.readings.count) readings compared with your usual" + (off > 0 ? ", \(off) above" : ""))
                                     .font(Theme.caption).foregroundStyle(Theme.muted)
                             }
                             Spacer()
