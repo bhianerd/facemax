@@ -93,8 +93,18 @@ final class LayoutTests: XCTestCase {
                                          imageSize: image, viewSize: view, wide: wide)
                 let pixelAspect = (c.width * image.width) / (c.height * image.height)
                 XCTAssertEqual(pixelAspect, view.width / view.height, accuracy: 0.01, "\(image) wide=\(wide)")
-                XCTAssertGreaterThanOrEqual(c.minX, 0); XCTAssertGreaterThanOrEqual(c.minY, 0)
-                XCTAssertLessThanOrEqual(c.maxX, 1.0001); XCTAssertLessThanOrEqual(c.maxY, 1.0001)
+                if !wide {
+                    XCTAssertGreaterThanOrEqual(c.minX, 0); XCTAssertGreaterThanOrEqual(c.minY, 0)
+                    XCTAssertLessThanOrEqual(c.maxX, 1.0001); XCTAssertLessThanOrEqual(c.maxY, 1.0001)
+                } else {
+                    // Both shoulders sit inside the crop with room for their number badge,
+                    // letterboxed when the photo is too narrow to fit them.
+                    for x in [0.2, 0.8] {
+                        XCTAssertGreaterThan(x - c.minX, face.width * 0.25, "\(image)")
+                        XCTAssertGreaterThan(c.maxX - x, face.width * 0.25, "\(image)")
+                    }
+                    XCTAssertGreaterThan(c.maxY, 0.8, "\(image)")
+                }
                 XCTAssertLessThanOrEqual(c.minY, face.y, "face top in view")
             }
         }

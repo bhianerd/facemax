@@ -19,6 +19,8 @@ public enum Theme {
 
     /// The one action color: buttons, links, the highlighted area on the photo.
     public static let action = dynamic(light: hex(0x0066cc), dark: hex(0x2997ff))
+    /// Fill behind white button text. The darker blue in both modes keeps the label readable (over 4.5:1).
+    public static let actionFill = Color(nsColor: hex(0x0066cc))
     public static let ink = dynamic(light: hex(0x1d1d1f), dark: hex(0xf5f5f7))
     public static let muted = dynamic(light: hex(0x6e6e73), dark: hex(0x98989d))
     /// Page background behind cards.
@@ -38,6 +40,7 @@ public enum Theme {
         case .usual: return muted
         case .above: return caution
         case .wellAbove: return strong
+        case .learning: return muted
         case .notMeasured: return muted.opacity(0.6)
         }
     }
@@ -100,7 +103,7 @@ public struct PillButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.vertical, large ? 9 : 6)
             .padding(.horizontal, large ? 22 : 16)
-            .background(Capsule().fill(Theme.action.opacity(isEnabled ? 1 : 0.35)))
+            .background(Capsule().fill(Theme.actionFill.opacity(isEnabled ? 1 : 0.35)))
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
