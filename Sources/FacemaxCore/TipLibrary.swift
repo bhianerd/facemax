@@ -106,6 +106,13 @@ public enum TipLibrary {
         return Tip(category: nil, metric: nil, text: steady[stableIndex(day, count: steady.count)])
     }
 
+    /// The tip for one reading, worded the same way all day.
+    public static func text(for metric: Metric, day: String) -> String {
+        let options = tips[metric] ?? []
+        guard !options.isEmpty else { return slipText(for: metric) }
+        return options[stableIndex(day + metric.rawValue, count: options.count)]
+    }
+
     public static func slipText(for metric: Metric) -> String {
         slipTips[metric] ?? "This has drifted from your usual this week."
     }

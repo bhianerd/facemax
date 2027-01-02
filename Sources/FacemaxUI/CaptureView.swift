@@ -49,9 +49,9 @@ public enum InstructionTone: Sendable {
     case normal, good, problem
     var color: Color {
         switch self {
-        case .normal: return .primary
-        case .good: return .green
-        case .problem: return .orange
+        case .normal: return Theme.ink
+        case .good: return Theme.better
+        case .problem: return Theme.caution
         }
     }
 }
@@ -130,7 +130,7 @@ public struct CaptureCameraLayout<Preview: View>: View {
                 Button("Not now", action: onNotNow).keyboardShortcut(.cancelAction)
                 Button("Take photo", action: onTake)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PillButtonStyle())
                     .disabled(!canTake)
             }
         }
@@ -145,25 +145,31 @@ public struct CaptureResultLayout: View {
     var image: NSImage?
     var onRetake: () -> Void
     var onDone: () -> Void
+    var onFullReport: (() -> Void)?
 
-    public init(record: DayRecord, image: NSImage?, onRetake: @escaping () -> Void, onDone: @escaping () -> Void) {
+    public init(record: DayRecord, image: NSImage?, onRetake: @escaping () -> Void, onDone: @escaping () -> Void,
+                onFullReport: (() -> Void)? = nil) {
         self.record = record
         self.image = image
         self.onRetake = onRetake
         self.onDone = onDone
+        self.onFullReport = onFullReport
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Today's check").font(.title2.weight(.semibold))
+            Text("Today's check").headline(Theme.display)
             ReportCard(record: record, image: image, imageSize: 200)
             Spacer(minLength: 0)
             HStack {
                 Button("Retake", action: onRetake)
                 Spacer()
+                if let onFullReport {
+                    Button("See full report", action: onFullReport).buttonStyle(GhostPillButtonStyle())
+                }
                 Button("Done", action: onDone)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PillButtonStyle())
             }
         }
         .padding(16)
@@ -191,10 +197,12 @@ public struct CaptureView: View {
     @State private var error: String?
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
     var onDone: () -> Void
+    var onFullReport: ((DayRecord) -> Void)?
 
-    public init(model: AppModel, onDone: @escaping () -> Void) {
+    public init(model: AppModel, onDone: @escaping () -> Void, onFullReport: ((DayRecord) -> Void)? = nil) {
         self.model = model
         self.onDone = onDone
+        self.onFullReport = onFullReport
     }
 
     public var body: some View {
@@ -204,7 +212,8 @@ public struct CaptureView: View {
             if let result {
                 CaptureResultLayout(record: result, image: model.image(for: result),
                                     onRetake: { self.result = nil; resetHold(); Task { await camera.start() } },
-                                    onDone: onDone)
+                                    onDone: onDone,
+                                    onFullReport: onFullReport.map { open in { open(result) } })
             } else {
                 CaptureCameraLayout(
                     stage: CameraStage(preview: CameraPreview(session: camera.session),

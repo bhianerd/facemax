@@ -116,6 +116,33 @@ public struct Point2: Codable, Equatable, Sendable {
     public init(x: Double, y: Double) { self.x = x; self.y = y }
 }
 
+/// A rectangle in normalized image coordinates, origin at the top-left.
+public struct Box: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x; self.y = y; self.width = width; self.height = height
+    }
+}
+
+/// Where on the photo each reading was taken, so the report can mark it up.
+/// Photos from before this was added have none.
+public struct FaceMarks: Codable, Equatable, Sendable {
+    public var faceBox: Box
+    /// The patches each reading measured, keyed by `Metric.rawValue`.
+    public var regions: [String: [Box]]
+    /// Tops of the left and right shoulder, when the shoulders were found.
+    public var shoulders: [Point2]?
+    public init(faceBox: Box, regions: [String: [Box]] = [:], shoulders: [Point2]? = nil) {
+        self.faceBox = faceBox
+        self.regions = regions
+        self.shoulders = shoulders
+    }
+    public func boxes(_ metric: Metric) -> [Box] { regions[metric.rawValue] ?? [] }
+}
+
 /// Everything measured from one photo.
 public struct FaceReading: Codable, Equatable, Sendable {
     /// Apple Vision's face capture quality, 0...1 (sharpness, lighting, pose).
@@ -128,14 +155,17 @@ public struct FaceReading: Codable, Equatable, Sendable {
     /// Eye centers, used to line photos up for the timelapse.
     public var leftEye: Point2?
     public var rightEye: Point2?
+    /// Where each reading was taken on the photo. Nil on photos from before marks were saved.
+    public var marks: FaceMarks?
 
     public init(quality: Double, brightness: Double, values: [String: Double] = [:],
-                leftEye: Point2? = nil, rightEye: Point2? = nil) {
+                leftEye: Point2? = nil, rightEye: Point2? = nil, marks: FaceMarks? = nil) {
         self.quality = quality
         self.brightness = brightness
         self.values = values
         self.leftEye = leftEye
         self.rightEye = rightEye
+        self.marks = marks
     }
 
     public subscript(_ metric: Metric) -> Double? {

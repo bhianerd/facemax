@@ -247,11 +247,100 @@ final class ScoringTests: XCTestCase {
 
     func testTipsNeverMentionLooksJudgments() {
         let banned = ["ugly", "attractive", "jaw shape", "face shape", "weight", "fat", "bone"]
-        let all = TipLibrary.tips.values.flatMap { $0 } + Array(TipLibrary.slipTips.values)
-            + ScoreCategory.allCases.map(TipLibrary.categorySlipText)
+        var all: [String] = TipLibrary.tips.values.flatMap { $0 }
+        all += Array(TipLibrary.slipTips.values)
+        all += ScoreCategory.allCases.map(TipLibrary.categorySlipText)
+        let habits: [String] = ReportDetail.habits.values.flatMap { list in list.map { $0.text } }
+        all += habits
+        let metricText: [String] = Metric.allCases.flatMap { m -> [String] in [m.title, m.explanation, m.caveat ?? ""] }
+        all += metricText
         for text in all {
             for word in banned { XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)") }
         }
         XCTAssertEqual(Set(TipLibrary.tips.keys), Set(Metric.allCases))
+    }
+
+    func testDetailedReportCoversEveryReadingAndPlansForWhatSlipped() throws {
+        let sim = Simulation.history(days: 40, driftStart: 30, drift: [.beardDensity: 0.14])
+        let last = try XCTUnwrap(sim.last)
+        let areas = ReportDetail.areas(for: last, history: sim)
+        XCTAssertEqual(areas.map(\.category), ScoreCategory.allCases)
+        XCTAssertEqual(Set(areas.flatMap { $0.readings.map(\.metric) }), Set(Metric.allCases))
+        let grooming = try XCTUnwrap(areas.first { $0.category == .grooming })
+        let beard = try XCTUnwrap(grooming.readings.first { $0.metric == .beardDensity })
+        XCTAssertTrue(beard.status.needsAttention)
+        XCTAssertNotNil(beard.action)
+        XCTAssertEqual(grooming.plan.first, beard.action)
+        XCTAssertTrue(grooming.summary.lowercased().contains("beard length"))
+        XCTAssertEqual(beard.trend.count, 14)
+        for area in areas {
+            XCTAssertFalse(area.plan.isEmpty)
+            XCTAssertLessThanOrEqual(area.plan.count, 3)
+            XCTAssertEqual(Set(area.plan).count, area.plan.count)
+            XCTAssertFalse(area.isPartial)
+        }
+        // The beard's week-long note doesn't repeat today's beard step.
+        XCTAssertFalse(grooming.plan.contains(TipLibrary.slipText(for: .beardDensity)))
+        XCTAssertFalse(grooming.plan.contains { $0.hasPrefix("Trim the beard on the same day") })
+    }
+
+    func testDetailedReportSaysWhatWasntMeasured() throws {
+        var sim = Simulation.history(days: 10)
+        var last = sim.removeLast()
+        for m in [Metric.shoulderTilt, .neckRatio, .faceToShoulder] { last.measurement[m] = nil }
+        last.report = Scorer.report(day: last.day, today: last.measurement, previous: sim)
+        let posture = try XCTUnwrap(ReportDetail.areas(for: last, history: sim + [last]).first { $0.category == .posture })
+        let tilt = try XCTUnwrap(posture.readings.first { $0.metric == .shoulderTilt })
+        XCTAssertEqual(tilt.status, .notMeasured)
+        XCTAssertEqual(tilt.note, "Shoulders weren't fully in frame.")
+        XCTAssertEqual(posture.measuredCount, 1)
+        XCTAssertTrue(posture.isPartial)
+        XCTAssertTrue(posture.summary.contains("partial"))
+    }
+
+    func testReportTrendCoversTwoCalendarWeeks() throws {
+        // Weekly photos: only the last two weeks' worth feed the trend line.
+        let weekly = Simulation.history(days: 100).enumerated().filter { $0.offset % 7 == 0 }.map(\.element)
+        let last = try XCTUnwrap(weekly.last)
+        let areas = ReportDetail.areas(for: last, history: weekly)
+        for area in areas { for r in area.readings { XCTAssertLessThanOrEqual(r.trend.count, 2) } }
+    }
+
+    func testMeasuredReadingWithoutEnoughHistoryIsLearningNotMissing() throws {
+        var sim = Simulation.history(days: 20)
+        // Shoulders were never found before today; today they are.
+        for i in sim.indices {
+            sim[i].measurement[.neckRatio] = nil
+            sim[i].measurement[.faceToShoulder] = nil
+        }
+        var last = try XCTUnwrap(sim.popLast())
+        last.measurement[.neckRatio] = 0.55
+        last.measurement[.faceToShoulder] = 0.42
+        last.report = Scorer.report(day: last.day, today: last.measurement, previous: sim)
+        let posture = try XCTUnwrap(ReportDetail.areas(for: last, history: sim + [last]).first { $0.category == .posture })
+        let neck = try XCTUnwrap(posture.readings.first { $0.metric == .neckRatio })
+        XCTAssertNil(neck.deviation)
+        XCTAssertEqual(neck.status, .learning)
+        XCTAssertFalse(neck.note?.contains("frame") ?? false)
+    }
+
+    func testReadingsLeftOutOfAFullPlanKeepTheirAction() throws {
+        let drift: [Metric: Double] = [.redness: 8, .texture: 1.5, .spotFraction: 0.03, .underEyeShadow: 0.15]
+        let sim = Simulation.history(days: 40, driftStart: 30, drift: drift)
+        let last = try XCTUnwrap(sim.last)
+        let skin = try XCTUnwrap(ReportDetail.areas(for: last, history: sim).first { $0.category == .skin })
+        XCTAssertLessThanOrEqual(skin.plan.count, 3)
+        for r in skin.readings {
+            if let action = r.action { XCTAssertEqual(r.inPlan, skin.plan.contains(action), "\(r.metric)") }
+            else { XCTAssertFalse(r.inPlan) }
+        }
+        XCTAssertTrue(skin.readings.contains { $0.action != nil && !$0.inPlan }, "a fourth action stays on its reading")
+    }
+
+    func testOldRecordsWithoutMarksStillDecode() throws {
+        let json = #"{"quality":0.6,"brightness":0.5,"values":{"redness":12}}"#
+        let reading = try JSONDecoder().decode(FaceReading.self, from: Data(json.utf8))
+        XCTAssertNil(reading.marks)
+        XCTAssertEqual(reading[.redness], 12)
     }
 }

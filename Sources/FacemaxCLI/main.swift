@@ -101,7 +101,7 @@ case "render-previews":
         snapshot(CaptureCameraLayout(stage: CameraStage(preview: preview, good: true, countdown: 2),
                                      instruction: "Hold still", tone: .good, autoSnap: true, canTake: true,
                                      onNotNow: {}, onTake: {}), "screen-camera")
-        snapshot(CaptureResultLayout(record: steady.last!, image: photo, onRetake: {}, onDone: {}), "screen-result")
+        snapshot(CaptureResultLayout(record: steady.last!, image: photo, onRetake: {}, onDone: {}, onFullReport: {}), "screen-result")
         let demoStore = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         for r in steady { _ = try? demoStore.addDay(r.day, capturedAt: r.capturedAt, measurement: r.measurement, photoFile: r.photoFile) }
         if let photo, let cg = photo.cgImage(forProposedRect: nil, context: nil, hints: nil) {
@@ -112,6 +112,25 @@ case "render-previews":
         snapshot(MenuContent(model: demo, onCapture: {}, onProgress: {}, onSettings: {}), "screen-menu")
         snapshot(SettingsView(model: demo), "screen-settings")
         snapshot(WelcomeView(onStart: {}, onLater: {}), "screen-welcome")
+        // The detailed report, on the sample history with marks from the test portrait.
+        var reportHistory = slipping
+        if args.count >= 3, let analysis = try? FaceAnalyzer.analyze(url: URL(fileURLWithPath: args[2])),
+           var last = reportHistory.popLast() {
+            last.measurement.marks = analysis.measurement.marks
+            last.measurement.leftEye = analysis.measurement.leftEye
+            last.measurement.rightEye = analysis.measurement.rightEye
+            // Use what the portrait itself measured for posture, so the page matches the photo:
+            // its shoulders are hidden by a spacesuit, so those readings show as not measured.
+            for m in Metric.allCases where m.category == .posture { last.measurement[m] = analysis.measurement[m] }
+            last.report = Scorer.report(day: last.day, today: last.measurement, previous: reportHistory)
+            reportHistory.append(last)
+        }
+        snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo)
+            .frame(width: FullReportView.minSize.width), "report-overview")
+        for category in ScoreCategory.allCases {
+            snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo, area: category)
+                .frame(width: FullReportView.minSize.width), "report-\(category.rawValue)")
+        }
         if let photo {
             let overlay = ZStack {
                 Image(nsImage: photo).resizable().aspectRatio(contentMode: .fill)

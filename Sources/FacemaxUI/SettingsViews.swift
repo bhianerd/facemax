@@ -125,7 +125,7 @@ public struct WelcomeView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("Welcome to Facemax", systemImage: "face.smiling").font(.title2.weight(.semibold))
+            Label("Welcome to Facemax", systemImage: "face.smiling").headline(Theme.display)
             Text("Once a day, Facemax takes a shoulders-up photo with your Mac's camera, checks it on this Mac, and scores three things against your own usual:")
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {
@@ -166,7 +166,7 @@ public struct WelcomeView: View {
                 Spacer()
                 Button("Take my first photo", action: onStart)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PillButtonStyle(large: true))
             }
         }
         .padding(20)

@@ -26,6 +26,7 @@ final class ShoulderMaskTests: XCTestCase {
 
     func measure(_ m: PersonMask) -> (tilt: Double, neckRatio: Double?, faceToShoulder: Double?)? {
         m.shoulders(faceBox: faceBox, noseY: nose, imageSize: CGSize(width: size, height: size))
+            .map { ($0.tilt, $0.neckRatio, $0.faceToShoulder) }
     }
 
     func testLevelShoulders() throws {

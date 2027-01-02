@@ -31,6 +31,15 @@ public enum SelfTest {
               [Metric.redness, .texture, .spotFraction, .underEyeShadow, .beardDensity, .cheekStubble, .browGap]
                 .allSatisfy { b[$0] != nil },
               Metric.allCases.map { "\($0.rawValue)=\(fmt(b[$0]))" }.joined(separator: " "))
+        let skinMarks = [Metric.redness, .underEyeShadow, .beardDensity, .cheekStubble, .browGap]
+        let marksInside = (b.marks.map { m in
+            skinMarks.allSatisfy { metric in
+                let boxes = m.boxes(metric)
+                return !boxes.isEmpty && boxes.allSatisfy { $0.x >= 0 && $0.y >= 0 && $0.x + $0.width <= 1.001 && $0.y + $0.height <= 1.001 }
+            }
+        }) ?? false
+        check("report marks saved for each skin and grooming reading", marksInside,
+              b.marks.map { "\($0.regions.count) readings marked" } ?? "no marks")
         check("shoulders found", base.shouldersFound, "tilt \(fmt(b[.shoulderTilt])), neck \(fmt(b[.neckRatio])); outline \(base.shoulderProfile)", required: false)
         check("hair outline found", base.hairFound, "height \(fmt(b[.hairHeight])), roughness \(fmt(b[.hairRoughness]))", required: false)
 
