@@ -36,6 +36,149 @@ public struct OutlineOverlay: View {
     }
 }
 
+/// Fixed sizes for the camera window. The live preview is an AppKit view with no natural size,
+/// so it gets an explicit frame; with only an aspect ratio it collapsed to a sliver on a real Mac.
+public enum CaptureLayout {
+    public static let previewSize = CGSize(width: 640, height: 360)
+    /// Both the camera screen and the result screen use this, so the window never jumps in size.
+    public static let windowSize = CGSize(width: 672, height: 500)
+}
+
+/// What kind of instruction is showing, which sets its color.
+public enum InstructionTone: Sendable {
+    case normal, good, problem
+    var color: Color {
+        switch self {
+        case .normal: return .primary
+        case .good: return .green
+        case .problem: return .orange
+        }
+    }
+}
+
+/// The preview with the outline, countdown and spinner on top, always at full size.
+public struct CameraStage<Preview: View>: View {
+    var preview: Preview
+    var good: Bool
+    var countdown: Int?
+    var working: Bool
+
+    public init(preview: Preview, good: Bool, countdown: Int? = nil, working: Bool = false) {
+        self.preview = preview
+        self.good = good
+        self.countdown = countdown
+        self.working = working
+    }
+
+    public var body: some View {
+        ZStack {
+            Color.black
+            preview
+            OutlineOverlay(good: good)
+            if let countdown {
+                Text("\(countdown)").font(.system(size: 72, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white).shadow(radius: 6)
+            }
+            if working { ProgressView().controlSize(.large) }
+        }
+        .frame(width: CaptureLayout.previewSize.width, height: CaptureLayout.previewSize.height)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// The camera screen: preview, one instruction, and the two buttons.
+public struct CaptureCameraLayout<Preview: View>: View {
+    var stage: CameraStage<Preview>
+    var instruction: String
+    var tone: InstructionTone
+    var autoSnap: Bool
+    var canTake: Bool
+    var showOpenSettings: Bool
+    var onNotNow: () -> Void
+    var onTake: () -> Void
+
+    public init(stage: CameraStage<Preview>, instruction: String, tone: InstructionTone, autoSnap: Bool,
+                canTake: Bool, showOpenSettings: Bool = false,
+                onNotNow: @escaping () -> Void, onTake: @escaping () -> Void) {
+        self.stage = stage
+        self.instruction = instruction
+        self.tone = tone
+        self.autoSnap = autoSnap
+        self.canTake = canTake
+        self.showOpenSettings = showOpenSettings
+        self.onNotNow = onNotNow
+        self.onTake = onTake
+    }
+
+    public var body: some View {
+        VStack(spacing: 14) {
+            stage
+            Text(instruction)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(tone.color)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            Spacer(minLength: 0)
+            HStack {
+                Text(autoSnap ? "Auto-snap is on. Change it in Settings." : "Auto-snap is off. Press Take photo when you're ready.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if showOpenSettings {
+                    Button("Open Camera Settings") { CameraSettings.open() }
+                }
+                Button("Not now", action: onNotNow).keyboardShortcut(.cancelAction)
+                Button("Take photo", action: onTake)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canTake)
+            }
+        }
+        .padding(16)
+        .frame(width: CaptureLayout.windowSize.width, height: CaptureLayout.windowSize.height)
+    }
+}
+
+/// Shown after the photo is checked, in the same window size as the camera screen.
+public struct CaptureResultLayout: View {
+    var record: DayRecord
+    var image: NSImage?
+    var onRetake: () -> Void
+    var onDone: () -> Void
+
+    public init(record: DayRecord, image: NSImage?, onRetake: @escaping () -> Void, onDone: @escaping () -> Void) {
+        self.record = record
+        self.image = image
+        self.onRetake = onRetake
+        self.onDone = onDone
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Today's check").font(.title2.weight(.semibold))
+            ReportCard(record: record, image: image, imageSize: 200)
+            Spacer(minLength: 0)
+            HStack {
+                Button("Retake", action: onRetake)
+                Spacer()
+                Button("Done", action: onDone)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(16)
+        .frame(width: CaptureLayout.windowSize.width, height: CaptureLayout.windowSize.height, alignment: .topLeading)
+    }
+}
+
+enum CameraSettings {
+    @MainActor static func open() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
 @MainActor
 public struct CaptureView: View {
     @ObservedObject var model: AppModel
@@ -55,51 +198,35 @@ public struct CaptureView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 12) {
+        Group {
             if let result {
-                ReportCard(record: result, image: model.image(for: result))
-                HStack {
-                    Button("Retake") { self.result = nil; resetHold(); Task { await camera.start() } }
-                    Spacer()
-                    Button("Done") { onDone() }.keyboardShortcut(.defaultAction)
-                }
+                CaptureResultLayout(record: result, image: model.image(for: result),
+                                    onRetake: { self.result = nil; resetHold(); Task { await camera.start() } },
+                                    onDone: onDone)
             } else {
-                ZStack {
-                    CameraPreview(session: camera.session)
-                    OutlineOverlay(good: camera.fit == .good)
-                    if let countdown {
-                        Text("\(countdown)").font(.system(size: 72, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white).shadow(radius: 6)
-                    }
-                    if working { ProgressView().controlSize(.large) }
-                }
-                .aspectRatio(CaptureGuide.aspect, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                Text(statusText).font(.headline)
-                if let error { Text(error).foregroundStyle(.red).font(.callout) }
-                HStack {
-                    Toggle("Snap automatically when lined up", isOn: $autoSnap).toggleStyle(.checkbox)
-                    Spacer()
-                    Button("Not now") { onDone() }
-                    Button("Take photo") { Task { await snap() } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(working || !camera.isRunning || !camera.hasFrame)
-                }
+                CaptureCameraLayout(
+                    stage: CameraStage(preview: CameraPreview(session: camera.session),
+                                       good: camera.fit == .good, countdown: countdown, working: working),
+                    instruction: instruction.text, tone: instruction.tone, autoSnap: autoSnap,
+                    canTake: !working && camera.isRunning && camera.hasFrame,
+                    showOpenSettings: camera.accessDenied,
+                    onNotNow: onDone, onTake: { Task { await snap() } })
             }
         }
-        .padding(16)
-        .frame(minWidth: 680)
         .task { await camera.start() }
         .onDisappear { camera.stop() }
         .onReceive(ticker) { _ in tick() }
     }
 
-    private var statusText: String {
-        if camera.accessDenied { return "Camera access is off. Turn it on in System Settings > Privacy & Security > Camera." }
-        if camera.noCamera { return "No camera found." }
-        if working { return "Checking your photo on this Mac…" }
-        return camera.fit.message
+    /// One instruction at a time, the most important first.
+    private var instruction: (text: String, tone: InstructionTone) {
+        if camera.accessDenied { return ("Camera access is off. Turn it on in Camera settings, then try again.", .problem) }
+        if camera.noCamera { return ("No camera found.", .problem) }
+        if let error { return (error, .problem) }
+        if working { return ("Checking your photo on this Mac…", .normal) }
+        if !camera.hasFrame { return ("Starting the camera…", .normal) }
+        if camera.fit == .good { return (autoSnap ? "Hold still" : "Looks good. Press Take photo.", .good) }
+        return (camera.fit.message, .normal)
     }
 
     private func tick() {
@@ -112,6 +239,7 @@ public struct CaptureView: View {
             goodSince = since
             let held = Date().timeIntervalSince(since)
             if held >= 1.0 {
+                error = nil
                 let remaining = 3 - Int(held - 1.0)
                 if remaining <= 0 {
                     countdown = nil
@@ -135,6 +263,7 @@ public struct CaptureView: View {
     private func snap() async {
         resetHold()
         guard !working, camera.isRunning, let image = camera.capture() else { return }
+        error = nil
         working = true
         defer { working = false }
         do {

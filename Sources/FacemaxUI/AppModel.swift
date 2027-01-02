@@ -10,6 +10,8 @@ public enum SettingsKey {
     public static let minutes = "captureMinutesAfterMidnight"
     public static let autoSnap = "autoSnap"
     public static let lastPrompt = "lastPromptAt"
+    /// Set once the first-open setup has been shown, so the camera never opens before it.
+    public static let onboarded = "onboarded"
 
     public static func register() {
         UserDefaults.standard.register(defaults: [
@@ -17,6 +19,7 @@ public enum SettingsKey {
             mode: CaptureMode.atTime.rawValue,
             minutes: 9 * 60,
             autoSnap: true,
+            onboarded: false,
         ])
     }
 }

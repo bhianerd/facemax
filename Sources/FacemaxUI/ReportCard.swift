@@ -41,11 +41,13 @@ public struct ReportCard: View {
     var record: DayRecord?
     var image: NSImage?
     var showDate: Bool
+    var imageSize: CGFloat
 
-    public init(record: DayRecord?, image: NSImage? = nil, showDate: Bool = false) {
+    public init(record: DayRecord?, image: NSImage? = nil, showDate: Bool = false, imageSize: CGFloat = 96) {
         self.record = record
         self.image = image
         self.showDate = showDate
+        self.imageSize = imageSize
     }
 
     public var body: some View {
@@ -54,7 +56,7 @@ public struct ReportCard: View {
                 HStack(alignment: .top, spacing: 12) {
                     if let image {
                         Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                            .frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 10))
+                            .frame(width: imageSize, height: imageSize).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         if showDate {

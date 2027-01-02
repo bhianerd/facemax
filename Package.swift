@@ -18,6 +18,8 @@ let package = Package(
         .executableTarget(name: "FacemaxApp", dependencies: ["FacemaxCore", "FacemaxVision", "FacemaxUI"]),
         .executableTarget(name: "FacemaxCLI", dependencies: ["FacemaxCore", "FacemaxVision", "FacemaxUI"]),
         .testTarget(name: "FacemaxCoreTests", dependencies: ["FacemaxCore"]),
+        // Window and screen sizes, so a collapsed camera window fails the build.
+        .testTarget(name: "FacemaxUITests", dependencies: ["FacemaxUI", "FacemaxCore"]),
         .testTarget(
             name: "FacemaxVisionTests",
             dependencies: ["FacemaxVision", "FacemaxCore"],
