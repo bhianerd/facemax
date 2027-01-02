@@ -118,6 +118,15 @@ case "render-previews":
             for m in [Metric.shoulderTilt, .headRoll] { last.measurement[m] = analysis.measurement[m] ?? last.measurement[m] }
             reportHistory.append(last)
         }
+        if args.count >= 3, let analysis = try? FaceAnalyzer.analyze(url: URL(fileURLWithPath: args[2])) {
+            // Face shape from the portrait's proportions, repeated as if from several clear photos.
+            for i in reportHistory.indices {
+                reportHistory[i].measurement.proportions = analysis.measurement.proportions
+                reportHistory[i].measurement[.headRoll] = 0.5
+            }
+        }
+        snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo, faceShape: true)
+            .frame(width: FullReportView.minSize.width), "report-faceshape")
         snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo)
             .frame(width: FullReportView.minSize.width), "report-overview")
         for category in ScoreCategory.allCases {

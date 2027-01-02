@@ -135,6 +135,9 @@ public enum FaceAnalyzer {
         marks.regions[Metric.cheekStubble.rawValue] = [box(lineL), box(lineR)]
         marks.regions[Metric.browGap.rawValue] = [box(glabella)]
 
+        m.proportions = proportions(contour: pts(lm.faceContour), eyes: eyes, browY: (browTop + browBottom) / 2,
+                                    noseBottom: noseBottom, mouthMidY: mouthMidY, size: size)
+
         // Head tilt from the line between the eyes, in real pixel units.
         let dx = Double((rightEye.x - leftEye.x) * size.width)
         let dy = Double((rightEye.y - leftEye.y) * size.height)
@@ -178,6 +181,51 @@ public enum FaceAnalyzer {
     }
 
     // MARK: - Helpers
+
+    /// Proportions for the face shape reference, in real pixel units so the photo's aspect doesn't skew them.
+    /// The face contour runs from one temple, around the chin, to the other.
+    static func proportions(contour: [CGPoint], eyes: [[CGPoint]], browY: CGFloat, noseBottom: CGFloat,
+                            mouthMidY: CGFloat, size: CGSize) -> [String: Double]? {
+        guard contour.count >= 7, eyes.count == 2 else { return nil }
+        let W = Double(size.width), H = Double(size.height)
+        let px = contour.map { (x: Double($0.x) * W, y: Double($0.y) * H) }
+        guard let minX = px.map(\.x).min(), let maxX = px.map(\.x).max(), let chinY = px.map(\.y).max() else { return nil }
+        let cheekWidth = maxX - minX
+        guard cheekWidth > 1 else { return nil }
+        // The contour's x on each side at a given height, by interpolating along that side.
+        let chinIndex = px.indices.max { px[$0].y < px[$1].y } ?? px.count / 2
+        let leftSide = Array(px[...chinIndex]), rightSide = Array(px[chinIndex...])
+        func xAt(_ y: Double, _ side: [(x: Double, y: Double)]) -> Double? {
+            for i in 1..<max(side.count, 1) where side.count > 1 {
+                let a = side[i - 1], b = side[i]
+                if (a.y - y) * (b.y - y) <= 0, a.y != b.y {
+                    return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+                }
+            }
+            return nil
+        }
+        var out: [String: Double] = [:]
+        let browPx = Double(browY) * H, nosePx = Double(noseBottom) * H, mouthPx = Double(mouthMidY) * H
+        // Forehead is usually under hair: brows-to-chin plus about a third for the forehead.
+        out[FaceProportion.lengthToWidth.rawValue] = (chinY - browPx) * 1.35 / cheekWidth
+        if let l = xAt(mouthPx, leftSide), let r = xAt(mouthPx, rightSide) {
+            out[FaceProportion.jawToCheek.rawValue] = abs(r - l) / cheekWidth
+        }
+        if chinY - nosePx > 1 { out[FaceProportion.middleToLower.rawValue] = (nosePx - browPx) / (chinY - nosePx) }
+        let e = eyes.map { eye in (minX: eye.map { Double($0.x) * W }.min()!, maxX: eye.map { Double($0.x) * W }.max()!) }
+            .sorted { $0.minX < $1.minX }
+        let eyeWidth = (e[0].maxX - e[0].minX + e[1].maxX - e[1].minX) / 2
+        if eyeWidth > 1 { out[FaceProportion.eyeSpacing.rawValue] = (e[1].minX - e[0].maxX) / eyeWidth }
+        // Left-right difference: distance of each side from the midline between the eyes, at a few heights.
+        let mid = (e[0].maxX + e[1].minX) / 2
+        let heights = stride(from: 0.2, through: 0.8, by: 0.2).map { browPx + (chinY - browPx) * $0 }
+        let diffs = heights.compactMap { y -> Double? in
+            guard let l = xAt(y, leftSide), let r = xAt(y, rightSide) else { return nil }
+            return abs(abs(mid - l) - abs(r - mid)) / cheekWidth
+        }
+        if diffs.count >= 2 { out[FaceProportion.asymmetry.rawValue] = diffs.reduce(0, +) / Double(diffs.count) }
+        return out
+    }
 
     static func topLeft(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height) }
     static func area(_ r: CGRect) -> CGFloat { r.width * r.height }

@@ -77,6 +77,9 @@ final class LayoutTests: XCTestCase {
             XCTAssertEqual(size.width, FullReportView.minSize.width, accuracy: 1)
             XCTAssertGreaterThan(size.height, 500, "\(category) page")
         }
+        let shape = openingSize(ReportScreen(record: history.last, history: history, image: nil, faceShape: true)
+            .frame(width: FullReportView.minSize.width))
+        XCTAssertGreaterThan(shape.height, 400)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let window = openingSize(FullReportView(model: AppModel(store: Store(root: dir))))
         XCTAssertGreaterThanOrEqual(window.width, FullReportView.minSize.width - 1)
