@@ -110,6 +110,10 @@ public struct AreaDetail: Identifiable, Equatable, Sendable {
     public var plan: [String]
     /// Things that make today's readings in this area less reliable.
     public var cautions: [String]
+
+    public var measuredCount: Int { readings.filter { $0.status != .notMeasured }.count }
+    /// True when fewer than half the readings could be measured, so the score rests on little.
+    public var isPartial: Bool { measuredCount * 2 < readings.count }
 }
 
 /// Turns a day's record into the detailed, per-area report. Everything here is practical and kind:
@@ -185,12 +189,14 @@ public enum ReportDetail {
         if report.isLearning {
             return "Still learning your usual, so these readings are a first look."
         }
+        let partial = measured.count * 2 < readings.count
+            ? " Only \(measured.count) of \(readings.count) readings could be measured, so this score is partial." : ""
         if off.isEmpty {
             let better = measured.filter { $0.status == .better }
-            return better.isEmpty ? "Everything here is at your usual." : "At your usual, with \(better.map { $0.metric.title.lowercased() }.joined(separator: " and ")) better than usual."
+            return (better.isEmpty ? "Everything measured is at your usual." : "At your usual, with \(better.map { $0.metric.title.lowercased() }.joined(separator: " and ")) better than usual.") + partial
         }
         let names = off.map { $0.metric.title.lowercased() }
-        return "\(names.joined(separator: " and ").capitalizedFirst) \(off.count == 1 ? "is" : "are") above your usual today."
+        return "\(names.joined(separator: " and ").capitalizedFirst) \(off.count == 1 ? "is" : "are") above your usual today." + partial
     }
 
     static func plan(_ category: ScoreCategory, readings: [ReadingDetail], report: DailyReport, day: String) -> [String] {
@@ -199,7 +205,9 @@ public enum ReportDetail {
         for r in readings.filter({ $0.status.needsAttention }).sorted(by: { ($0.deviation ?? 0) > ($1.deviation ?? 0) }) {
             if let a = r.action, !steps.contains(a) { steps.append(a) }
         }
-        for note in report.slipping where note.category == category && !steps.contains(note.text) {
+        // One step per reading: skip a week-long note about a reading that already has today's step.
+        let covered = Set(readings.filter { $0.action != nil }.map { TipLibrary.slipText(for: $0.metric) })
+        for note in report.slipping where note.category == category && !steps.contains(note.text) && !covered.contains(note.text) {
             steps.append(note.text)
         }
         for habit in habits[category] ?? [] where steps.count < 3 { steps.append(habit) }
