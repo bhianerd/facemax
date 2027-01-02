@@ -249,7 +249,7 @@ final class ScoringTests: XCTestCase {
         let banned = ["ugly", "attractive", "jaw shape", "face shape", "weight", "fat", "bone"]
         let all = TipLibrary.tips.values.flatMap { $0 } + Array(TipLibrary.slipTips.values)
             + ScoreCategory.allCases.map(TipLibrary.categorySlipText)
-            + ReportDetail.habits.values.flatMap { $0 }
+            + ReportDetail.habits.values.flatMap { $0.map(\.text) }
             + Metric.allCases.flatMap { [$0.title, $0.explanation, $0.caveat ?? ""] }
         for text in all {
             for word in banned { XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)") }
@@ -278,6 +278,7 @@ final class ScoringTests: XCTestCase {
         }
         // The beard's week-long note doesn't repeat today's beard step.
         XCTAssertFalse(grooming.plan.contains(TipLibrary.slipText(for: .beardDensity)))
+        XCTAssertFalse(grooming.plan.contains { $0.hasPrefix("Trim the beard on the same day") })
     }
 
     func testDetailedReportSaysWhatWasntMeasured() throws {
