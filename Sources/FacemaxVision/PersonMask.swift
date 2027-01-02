@@ -79,7 +79,7 @@ struct PersonMask {
     /// just below gives shoulder width, compared with the neck length and face width. The width-based
     /// ratios are nil when the outline runs off the edge of the frame, since the width would be cut short.
     func shoulders(faceBox fb: CGRect, noseY: Double, imageSize size: CGSize)
-        -> (tilt: Double, neckRatio: Double?, faceToShoulder: Double?)? {
+        -> (tilt: Double, neckRatio: Double?, faceToShoulder: Double?, left: (x: Double, y: Double), right: (x: Double, y: Double))? {
         let fw = Double(fb.width), fh = Double(fb.height)
         let xL = Double(fb.minX) - 0.55 * fw, xR = Double(fb.maxX) + 0.55 * fw
         guard xL > 0.02, xR < 0.98 else { return nil }
@@ -105,12 +105,13 @@ struct PersonMask {
         while x <= 1 { if isPerson(x, row) { left = x; break }; x += step }
         x = 1.0
         while x >= 0 { if isPerson(x, row) { right = x; break }; x -= step }
-        guard let l = left, let r = right, r - l > fw * 1.3 else { return (tilt, nil, nil) }
+        let points = ((xL, yL), (xR, yR))
+        guard let l = left, let r = right, r - l > fw * 1.3 else { return (tilt, nil, nil, points.0, points.1) }
         let edge = 2 * step
-        if l <= edge || r >= 1 - edge { return (tilt, nil, nil) }
+        if l <= edge || r >= 1 - edge { return (tilt, nil, nil, points.0, points.1) }
         let widthPx = (r - l) * W
         let neckRatio = ((yL + yR) / 2 - noseY) * H / widthPx
-        return (tilt, neckRatio, fw * W / widthPx)
+        return (tilt, neckRatio, fw * W / widthPx, points.0, points.1)
     }
 
     /// For the self-test log: the outline down each shoulder column, one character per 2% of height.

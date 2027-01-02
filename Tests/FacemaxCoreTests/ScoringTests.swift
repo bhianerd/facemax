@@ -249,9 +249,45 @@ final class ScoringTests: XCTestCase {
         let banned = ["ugly", "attractive", "jaw shape", "face shape", "weight", "fat", "bone"]
         let all = TipLibrary.tips.values.flatMap { $0 } + Array(TipLibrary.slipTips.values)
             + ScoreCategory.allCases.map(TipLibrary.categorySlipText)
+            + ReportDetail.habits.values.flatMap { $0 }
+            + Metric.allCases.flatMap { [$0.title, $0.explanation, $0.caveat ?? ""] }
         for text in all {
             for word in banned { XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)") }
         }
         XCTAssertEqual(Set(TipLibrary.tips.keys), Set(Metric.allCases))
+    }
+
+    func testDetailedReportCoversEveryReadingAndPlansForWhatSlipped() throws {
+        let sim = Simulation.history(days: 40, driftStart: 30, drift: [.beardDensity: 0.14])
+        let last = try XCTUnwrap(sim.last)
+        let areas = ReportDetail.areas(for: last, history: sim)
+        XCTAssertEqual(areas.map(\.category), ScoreCategory.allCases)
+        XCTAssertEqual(Set(areas.flatMap { $0.readings.map(\.metric) }), Set(Metric.allCases))
+        let grooming = try XCTUnwrap(areas.first { $0.category == .grooming })
+        let beard = try XCTUnwrap(grooming.readings.first { $0.metric == .beardDensity })
+        XCTAssertTrue(beard.status.needsAttention)
+        XCTAssertNotNil(beard.action)
+        XCTAssertEqual(grooming.plan.first, beard.action)
+        XCTAssertTrue(grooming.summary.lowercased().contains("beard length"))
+        XCTAssertEqual(beard.trend.count, 14)
+        for area in areas { XCTAssertFalse(area.plan.isEmpty); XCTAssertLessThanOrEqual(area.plan.count, 3) }
+    }
+
+    func testDetailedReportSaysWhatWasntMeasured() throws {
+        var sim = Simulation.history(days: 10)
+        var last = sim.removeLast()
+        for m in [Metric.shoulderTilt, .neckRatio, .faceToShoulder] { last.measurement[m] = nil }
+        last.report = Scorer.report(day: last.day, today: last.measurement, previous: sim)
+        let posture = try XCTUnwrap(ReportDetail.areas(for: last, history: sim + [last]).first { $0.category == .posture })
+        let tilt = try XCTUnwrap(posture.readings.first { $0.metric == .shoulderTilt })
+        XCTAssertEqual(tilt.status, .notMeasured)
+        XCTAssertEqual(tilt.note, "Shoulders weren't fully in frame.")
+    }
+
+    func testOldRecordsWithoutMarksStillDecode() throws {
+        let json = #"{"quality":0.6,"brightness":0.5,"values":{"redness":12}}"#
+        let reading = try JSONDecoder().decode(FaceReading.self, from: Data(json.utf8))
+        XCTAssertNil(reading.marks)
+        XCTAssertEqual(reading[.redness], 12)
     }
 }

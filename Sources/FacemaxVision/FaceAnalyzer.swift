@@ -123,6 +123,18 @@ public enum FaceAnalyzer {
             m[.browGap] = (foreheadStats.meanL - glabellaStats.meanL) / max(foreheadStats.meanL, 1)
         }
 
+        // Where each reading was taken, so the report can mark up the photo.
+        func box(_ r: CGRect) -> Box { Box(x: Double(r.minX), y: Double(r.minY), width: Double(r.width), height: Double(r.height)) }
+        var marks = FaceMarks(faceBox: box(fb))
+        let cheekBoxes = [box(cheekL), box(cheekR)]
+        marks.regions[Metric.redness.rawValue] = cheekBoxes
+        marks.regions[Metric.texture.rawValue] = cheekBoxes + [box(forehead)]
+        marks.regions[Metric.spotFraction.rawValue] = cheekBoxes + [box(forehead)]
+        marks.regions[Metric.underEyeShadow.rawValue] = underEyes.map(box)
+        marks.regions[Metric.beardDensity.rawValue] = [box(chin), box(jawL), box(jawR)]
+        marks.regions[Metric.cheekStubble.rawValue] = [box(lineL), box(lineR)]
+        marks.regions[Metric.browGap.rawValue] = [box(glabella)]
+
         // Head tilt from the line between the eyes, in real pixel units.
         let dx = Double((rightEye.x - leftEye.x) * size.width)
         let dy = Double((rightEye.y - leftEye.y) * size.height)
@@ -139,6 +151,7 @@ public enum FaceAnalyzer {
             let noseY = Double(center(nose).y)
             if let s = mask.shoulders(faceBox: fb, noseY: noseY, imageSize: size) {
                 shouldersFound = true
+                marks.shoulders = [Point2(x: s.left.x, y: s.left.y), Point2(x: s.right.x, y: s.right.y)]
                 m[.shoulderTilt] = s.tilt
                 if let v = s.neckRatio { m[.neckRatio] = v }
                 if let v = s.faceToShoulder { m[.faceToShoulder] = v }
@@ -147,9 +160,15 @@ public enum FaceAnalyzer {
                 hairFound = true
                 m[.hairHeight] = hair.height
                 m[.hairRoughness] = hair.roughness
+                let hairTop = max(Double(fb.minY) - hair.height * Double(fb.height), 0)
+                let hairBox = Box(x: Double(fb.minX) + 0.15 * Double(fb.width), y: hairTop,
+                                  width: 0.7 * Double(fb.width), height: Double(fb.minY) - hairTop)
+                marks.regions[Metric.hairHeight.rawValue] = [hairBox]
+                marks.regions[Metric.hairRoughness.rawValue] = [hairBox]
             }
         }
 
+        m.marks = marks
         return Analysis(measurement: m, faceBox: fb, shouldersFound: shouldersFound, hairFound: hairFound, shoulderProfile: profile)
     }
 
