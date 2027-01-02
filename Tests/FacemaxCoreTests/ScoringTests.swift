@@ -247,10 +247,13 @@ final class ScoringTests: XCTestCase {
 
     func testTipsNeverMentionLooksJudgments() {
         let banned = ["ugly", "attractive", "jaw shape", "face shape", "weight", "fat", "bone"]
-        let all = TipLibrary.tips.values.flatMap { $0 } + Array(TipLibrary.slipTips.values)
-            + ScoreCategory.allCases.map(TipLibrary.categorySlipText)
-            + ReportDetail.habits.values.flatMap { $0.map(\.text) }
-            + Metric.allCases.flatMap { [$0.title, $0.explanation, $0.caveat ?? ""] }
+        var all: [String] = TipLibrary.tips.values.flatMap { $0 }
+        all += Array(TipLibrary.slipTips.values)
+        all += ScoreCategory.allCases.map(TipLibrary.categorySlipText)
+        let habits: [String] = ReportDetail.habits.values.flatMap { list in list.map { $0.text } }
+        all += habits
+        let metricText: [String] = Metric.allCases.flatMap { m -> [String] in [m.title, m.explanation, m.caveat ?? ""] }
+        all += metricText
         for text in all {
             for word in banned { XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)") }
         }
