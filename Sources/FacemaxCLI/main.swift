@@ -96,8 +96,12 @@ case "render-previews":
             do { try ImageFiles.writePNG(image, to: out.appendingPathComponent("\(name).png")) } catch { fail("\(error)") }
             print("wrote \(name).png")
         }
-        let preview: AnyView = photo.map { AnyView(Image(nsImage: $0).resizable().aspectRatio(contentMode: .fill)) }
-            ?? AnyView(Color.gray)
+        // The test portrait is tall, so show its top (the face), like the webcam framing.
+        let preview: AnyView = photo.map {
+            AnyView(Image(nsImage: $0).resizable().aspectRatio(contentMode: .fill)
+                .frame(width: CaptureLayout.previewSize.width, height: CaptureLayout.previewSize.height, alignment: .top)
+                .clipped())
+        } ?? AnyView(Color.gray)
         snapshot(CaptureCameraLayout(stage: CameraStage(preview: preview, good: true, countdown: 2),
                                      instruction: "Hold still", tone: .good, autoSnap: true, canTake: true,
                                      onNotNow: {}, onTake: {}), "screen-camera")
@@ -125,6 +129,17 @@ case "render-previews":
             last.report = Scorer.report(day: last.day, today: last.measurement, previous: reportHistory)
             reportHistory.append(last)
         }
+        // Face shape from the portrait's proportions, repeated as if from several clear photos.
+        // A copy, so the other report pages keep the readings their scores came from.
+        var shapeHistory = reportHistory
+        if args.count >= 3, let analysis = try? FaceAnalyzer.analyze(url: URL(fileURLWithPath: args[2])) {
+            for i in shapeHistory.indices {
+                shapeHistory[i].measurement.proportions = analysis.measurement.proportions
+                shapeHistory[i].measurement[.headRoll] = 0.5
+            }
+        }
+        snapshot(ReportScreen(record: shapeHistory.last, history: shapeHistory, image: photo, faceShape: true)
+            .frame(width: FullReportView.minSize.width), "report-faceshape")
         snapshot(ReportScreen(record: reportHistory.last, history: reportHistory, image: photo)
             .frame(width: FullReportView.minSize.width), "report-overview")
         for category in ScoreCategory.allCases {

@@ -157,15 +157,20 @@ public struct FaceReading: Codable, Equatable, Sendable {
     public var rightEye: Point2?
     /// Where each reading was taken on the photo. Nil on photos from before marks were saved.
     public var marks: FaceMarks?
+    /// Face proportions for the face shape reference, keyed by `FaceProportion.rawValue`.
+    /// Never scored. Nil on photos from before they were measured.
+    public var proportions: [String: Double]?
 
     public init(quality: Double, brightness: Double, values: [String: Double] = [:],
-                leftEye: Point2? = nil, rightEye: Point2? = nil, marks: FaceMarks? = nil) {
+                leftEye: Point2? = nil, rightEye: Point2? = nil, marks: FaceMarks? = nil,
+                proportions: [String: Double]? = nil) {
         self.quality = quality
         self.brightness = brightness
         self.values = values
         self.leftEye = leftEye
         self.rightEye = rightEye
         self.marks = marks
+        self.proportions = proportions
     }
 
     public subscript(_ metric: Metric) -> Double? {

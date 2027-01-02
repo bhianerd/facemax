@@ -343,4 +343,54 @@ final class ScoringTests: XCTestCase {
         XCTAssertNil(reading.marks)
         XCTAssertEqual(reading[.redness], 12)
     }
+
+    func testFaceShapeBucketsAreDescriptive() {
+        XCTAssertEqual(FaceShapeKind.classify(lengthToWidth: 1.7, jawToCheek: 0.9), .oblong)
+        XCTAssertEqual(FaceShapeKind.classify(lengthToWidth: 1.2, jawToCheek: 0.95), .square)
+        XCTAssertEqual(FaceShapeKind.classify(lengthToWidth: 1.2, jawToCheek: 0.84), .round)
+        XCTAssertEqual(FaceShapeKind.classify(lengthToWidth: 1.4, jawToCheek: 0.7), .tapered)
+        XCTAssertEqual(FaceShapeKind.classify(lengthToWidth: 1.4, jawToCheek: 0.85), .oval)
+    }
+
+    func testFaceShapeWaitsForEnoughClearLevelPhotos() {
+        var history = Simulation.history(days: 8)
+        for i in history.indices {
+            history[i].measurement.proportions = [FaceProportion.lengthToWidth.rawValue: 1.4 + Double(i) * 0.001,
+                                                  FaceProportion.jawToCheek.rawValue: 0.85]
+            history[i].measurement[.headRoll] = 1
+        }
+        // A tilted photo and a dim one don't count.
+        history[0].measurement[.headRoll] = 8
+        history[1].measurement.brightness = 0.1
+        let early = FaceShapeReference.from(history: Array(history.prefix(5)))
+        XCTAssertTrue(early.isLearning)
+        XCTAssertNil(early.kind)
+        let ref = FaceShapeReference.from(history: history)
+        XCTAssertEqual(ref.usablePhotos, 6)
+        XCTAssertEqual(ref.kind, .oval)
+        // Six photos: the middle two are averaged.
+        XCTAssertEqual(ref.averages[.lengthToWidth] ?? 0, 1.4045, accuracy: 1e-9)
+    }
+
+    func testFaceShapeSummaryAgreesWithTheLengthSentence() {
+        let lengths = stride(from: 1.0, through: 1.9, by: 0.01)
+        let jaws = stride(from: 0.6, through: 1.1, by: 0.01)
+        for l in lengths {
+            let sentence = FaceProportion.lengthToWidth.describe(l)
+            for j in jaws {
+                let summary = FaceShapeKind.classify(lengthToWidth: l, jawToCheek: j).summary
+                if summary.hasPrefix("A shorter face") { XCTAssertTrue(sentence.contains("shorter face"), "\(l) \(j)") }
+                if summary.hasPrefix("A medium-length") { XCTAssertTrue(sentence.contains("medium length"), "\(l) \(j)") }
+                if summary.hasPrefix("A longer face") { XCTAssertTrue(sentence.contains("longer face"), "\(l) \(j)") }
+                if summary.hasPrefix("A shorter or medium") { XCTAssertFalse(sentence.contains("longer face"), "\(l) \(j)") }
+            }
+        }
+    }
+
+    func testFaceShapeWordingHasNoScoresOrIdeals() {
+        let banned = ["ugly", "attractive", "flaw", "ideal", "perfect", "better looking", "unattractive", "fix your"]
+        let text = FaceShapeKind.allCases.flatMap { [$0.summary] + $0.haircuts + $0.beard + $0.glasses }
+            + FaceShapeReference.cautions + FaceProportion.allCases.map { $0.describe(1.0) }
+        for t in text { for w in banned { XCTAssertFalse(t.lowercased().contains(w), "\(w) in: \(t)") } }
+    }
 }

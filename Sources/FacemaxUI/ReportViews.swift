@@ -420,12 +420,7 @@ public struct OverviewPage: View {
 enum ReportPage: Hashable {
     case overview
     case area(ScoreCategory)
-    var title: String {
-        switch self {
-        case .overview: return "Overview"
-        case .area(let c): return c.title
-        }
-    }
+    case faceShape
 }
 
 /// The full report window for one day.
@@ -462,12 +457,13 @@ public struct ReportScreen: View {
     @Binding var page: ReportPage
 
     /// For previews: one page, drawn at its full height without a scroll view.
-    public init(record: DayRecord?, history: [DayRecord], image: NSImage?, area: ScoreCategory? = nil) {
+    public init(record: DayRecord?, history: [DayRecord], image: NSImage?, area: ScoreCategory? = nil,
+                faceShape: Bool = false) {
         self.record = record
         self.history = history
         self.image = image
         self.scrolls = false
-        self._page = .constant(area.map(ReportPage.area) ?? .overview)
+        self._page = .constant(faceShape ? .faceShape : (area.map(ReportPage.area) ?? .overview))
     }
 
     init(record: DayRecord?, history: [DayRecord], image: NSImage?, page: Binding<ReportPage>) {
@@ -491,10 +487,11 @@ public struct ReportScreen: View {
                 Picker("Page", selection: $page) {
                     Text("Overview").tag(ReportPage.overview)
                     ForEach(ScoreCategory.allCases) { Text($0.title).tag(ReportPage.area($0)) }
+                    Text("Face shape").tag(ReportPage.faceShape)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 380)
+                .frame(width: 470)
             }
             .padding(.horizontal, Theme.xl)
             .padding(.top, Theme.lg)
@@ -520,6 +517,8 @@ public struct ReportScreen: View {
                     if let area = areas.first(where: { $0.category == category }) {
                         AreaPage(area: area, record: record, image: image)
                     }
+                case .faceShape:
+                    FaceShapePage(reference: FaceShapeReference.from(history: history), record: record, image: image)
                 }
             } else {
                 Text("Take a photo to see your report.").font(Theme.body).foregroundStyle(Theme.muted)

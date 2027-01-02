@@ -40,6 +40,9 @@ public enum SelfTest {
         }) ?? false
         check("report marks saved for each skin and grooming reading", marksInside,
               b.marks.map { "\($0.regions.count) readings marked" } ?? "no marks")
+        let props = b.proportions ?? [:]
+        check("face shape proportions measured", props[FaceProportion.lengthToWidth.rawValue] != nil && props[FaceProportion.jawToCheek.rawValue] != nil,
+              FaceProportion.allCases.map { "\($0.rawValue)=\(fmt(props[$0.rawValue]))" }.joined(separator: " "), required: false)
         check("shoulders found", base.shouldersFound, "tilt \(fmt(b[.shoulderTilt])), neck \(fmt(b[.neckRatio])); outline \(base.shoulderProfile)", required: false)
         check("hair outline found", base.hairFound, "height \(fmt(b[.hairHeight])), roughness \(fmt(b[.hairRoughness]))", required: false)
 
