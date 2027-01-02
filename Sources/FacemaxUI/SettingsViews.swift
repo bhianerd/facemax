@@ -72,6 +72,7 @@ public struct SettingsView: View {
             } footer: {
                 Text(AutoSnap.explanation).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Section {
                 Toggle("Open at login", isOn: $launchAtLogin)
@@ -90,6 +91,7 @@ public struct SettingsView: View {
             } footer: {
                 Text("Photos and scores stay on this Mac. Nothing is uploaded.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)
@@ -151,7 +153,8 @@ public struct WelcomeView: View {
                 Text("Taking the photo").font(.headline)
             }
             GroupBox {
-                Form { ReminderFields() }
+                VStack(alignment: .leading, spacing: 8) { ReminderFields() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(4)
             } label: {
                 Text("Daily reminder").font(.headline)
