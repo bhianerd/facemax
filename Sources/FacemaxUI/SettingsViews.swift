@@ -71,6 +71,7 @@ public struct SettingsView: View {
                 Text("Camera")
             } footer: {
                 Text(AutoSnap.explanation).font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

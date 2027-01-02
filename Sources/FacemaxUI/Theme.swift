@@ -116,7 +116,7 @@ public struct GhostPillButtonStyle: ButtonStyle {
             .foregroundStyle(Theme.action)
             .padding(.vertical, 6)
             .padding(.horizontal, 16)
-            .overlay(Capsule().stroke(Theme.action, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Theme.action, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .contentShape(Capsule())
     }
