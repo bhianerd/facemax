@@ -309,8 +309,15 @@ public struct AreaPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.sm) {
                     Label(area.category.title, systemImage: area.category.symbol).headline(Theme.display)
                     Spacer()
-                    Text(area.score.map(String.init) ?? "–").font(Theme.number).foregroundStyle(Theme.color(score: area.score))
-                    Text("of 100").font(Theme.caption).foregroundStyle(Theme.muted)
+                    Text(area.score.map(String.init) ?? "–").font(Theme.number)
+                        .foregroundStyle(area.isPartial ? Theme.muted : Theme.color(score: area.score))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("of 100").font(Theme.caption).foregroundStyle(Theme.muted)
+                        if area.isPartial {
+                            Text("Partial: \(area.measuredCount) of \(area.readings.count) readings")
+                                .font(Theme.captionStrong).foregroundStyle(Theme.caution)
+                        }
+                    }
                 }
                 Text(area.summary).font(Theme.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: Theme.md) {
@@ -351,7 +358,12 @@ public struct OverviewPage: View {
                 ForEach(areas) { area in
                     Button { onOpen(area.category) } label: {
                         HStack(alignment: .center, spacing: Theme.md) {
-                            ScoreRing(category: area.category, score: area.score).frame(width: 74)
+                            VStack(spacing: 2) {
+                                ScoreRing(category: area.category, score: area.score, partial: area.isPartial).frame(width: 74)
+                                if area.isPartial {
+                                    Text("Partial").font(Theme.captionStrong).foregroundStyle(Theme.caution)
+                                }
+                            }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(area.summary).font(Theme.body).foregroundStyle(Theme.ink)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)

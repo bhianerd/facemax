@@ -270,7 +270,14 @@ final class ScoringTests: XCTestCase {
         XCTAssertEqual(grooming.plan.first, beard.action)
         XCTAssertTrue(grooming.summary.lowercased().contains("beard length"))
         XCTAssertEqual(beard.trend.count, 14)
-        for area in areas { XCTAssertFalse(area.plan.isEmpty); XCTAssertLessThanOrEqual(area.plan.count, 3) }
+        for area in areas {
+            XCTAssertFalse(area.plan.isEmpty)
+            XCTAssertLessThanOrEqual(area.plan.count, 3)
+            XCTAssertEqual(Set(area.plan).count, area.plan.count)
+            XCTAssertFalse(area.isPartial)
+        }
+        // The beard's week-long note doesn't repeat today's beard step.
+        XCTAssertFalse(grooming.plan.contains(TipLibrary.slipText(for: .beardDensity)))
     }
 
     func testDetailedReportSaysWhatWasntMeasured() throws {
@@ -282,6 +289,9 @@ final class ScoringTests: XCTestCase {
         let tilt = try XCTUnwrap(posture.readings.first { $0.metric == .shoulderTilt })
         XCTAssertEqual(tilt.status, .notMeasured)
         XCTAssertEqual(tilt.note, "Shoulders weren't fully in frame.")
+        XCTAssertEqual(posture.measuredCount, 1)
+        XCTAssertTrue(posture.isPartial)
+        XCTAssertTrue(posture.summary.contains("partial"))
     }
 
     func testOldRecordsWithoutMarksStillDecode() throws {

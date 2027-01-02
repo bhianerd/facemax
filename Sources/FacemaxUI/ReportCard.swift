@@ -5,12 +5,15 @@ import FacemaxCore
 public struct ScoreRing: View {
     var category: ScoreCategory
     var score: Int?
-    public init(category: ScoreCategory, score: Int?) {
+    var partial: Bool
+    public init(category: ScoreCategory, score: Int?, partial: Bool = false) {
         self.category = category
         self.score = score
+        self.partial = partial
     }
 
-    var color: Color { Theme.color(score: score) }
+    /// A score that rests on only a few readings is shown in gray rather than as a verdict.
+    var color: Color { partial ? Theme.muted : Theme.color(score: score) }
 
     public var body: some View {
         VStack(spacing: 4) {
